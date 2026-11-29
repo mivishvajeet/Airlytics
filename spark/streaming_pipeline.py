@@ -210,6 +210,7 @@ def main() -> None:
         args.raw_output_path,
         args.output_path,
     )
+    print("AIRLYTICS_STREAMS_STARTED", flush=True)
 
     try:
         spark.streams.awaitAnyTermination()
