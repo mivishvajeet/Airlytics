@@ -43,9 +43,9 @@ PING_COLUMNS = [
     "distance_to_hub_km", "data_source",
 ]
 LEG_COLUMNS = [
-    "flight_leg_id", "icao24", "callsign", "origin_airport", "origin_airport_name",
-    "destination_airport", "destination_airport_name", "duration_minutes",
-    "max_altitude_m", "avg_velocity_ms", "pings_count", "status", "data_source",
+    "flight_leg_id", "icao24", "callsign", "origin_country", "session_start",
+    "session_end", "duration_minutes", "max_altitude_m", "avg_velocity_ms",
+    "pings_count", "status", "data_source",
 ]
 EVENT_COLUMNS = [
     "event_id", "airport_icao", "airport_name", "event_type", "icao24",
