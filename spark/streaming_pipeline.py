@@ -70,7 +70,18 @@ def parse_and_watermark_pings(
         from_json(col("value").cast("string"), FLIGHT_PING_SCHEMA).alias("ping")
     ).select("ping.*")
     timestamped = parsed.withColumn("event_time", to_timestamp(col("event_timestamp")))
-    return timestamped.withWatermark("event_time", watermark_delay)
+    watermarked = timestamped.withWatermark("event_time", watermark_delay)
+    # Reject malformed Kafka payloads before stateful aggregation. message_id
+    # is generated at ingestion time and is not stable across re-polls, so it
+    # cannot identify duplicate observations. Deduplicate by the natural
+    # observation key and bound state with the event-time watermark.
+    valid = watermarked.filter(
+        col("icao24").isNotNull()
+        & col("event_time").isNotNull()
+        & col("latitude").isNotNull()
+        & col("longitude").isNotNull()
+    )
+    return valid.dropDuplicates(["icao24", "event_time", "latitude", "longitude"])
 
 
 def sessionize_flight_legs(

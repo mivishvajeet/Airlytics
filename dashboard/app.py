@@ -133,8 +133,9 @@ def load_airspace_data(source_name: str) -> pd.DataFrame:
     if source_name == "Live OpenSky Feed":
         try:
             return provider.get_live_opensky_pings()
-        except Exception:
-            return provider.get_synthetic_pings()
+        except Exception as exc:
+            st.warning(f"Live OpenSky data is unavailable: {exc}. No synthetic records are substituted.")
+            return pd.DataFrame(columns=["ping_id", "icao24", "callsign", "origin_country", "latitude", "longitude", "altitude_baro_m", "velocity_ms", "heading_deg", "vertical_rate_ms", "on_ground", "event_timestamp", "nearest_airport", "nearest_airport_name", "distance_to_hub_km", "data_source"])
     else:
         return provider.get_synthetic_pings()
 
@@ -161,8 +162,8 @@ with top_col1:
         f"""
         <div style="display: flex; align-items: center; gap: 0.75rem;">
             <h1 style="font-size: 1.6rem; font-weight: 700; margin: 0; color: {text_color};">Airlytics ✈️</h1>
-            <span style="background-color: {green_badge_bg}; color: {green_badge_text}; font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 9999px;">● STREAMING ACTIVE</span>
-            <span style="color: {text_muted}; font-size: 0.8rem;">SLA: &lt; 2 min latency | &lt; 0.1% duplicates</span>
+            <span style="background-color: {green_badge_bg}; color: {green_badge_text}; font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 9999px;">● SNAPSHOT VIEW</span>
+            <span style="color: {text_muted}; font-size: 0.8rem;">Dashboard snapshot only; Kafka/Spark runtime status is not verified here.</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -220,7 +221,7 @@ with kpi3:
         <div class="air-card">
             <div class="kpi-title">Sessionized Flight Legs</div>
             <div class="kpi-value">{active_legs:,}</div>
-            <div class="kpi-badge">15m Gap Windows</div>
+            <div class="kpi-badge">Validated sessions only</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -244,7 +245,7 @@ with kpi5:
         <div class="air-card">
             <div class="kpi-title">Takeoff / Landing Events</div>
             <div class="kpi-value">{len(events_df):,}</div>
-            <div class="kpi-badge">GIS 5km Buffers</div>
+            <div class="kpi-badge">No inferred events</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -258,7 +259,7 @@ tab_map, tab_legs, tab_airports, tab_routes, tab_arch = st.tabs([
     "🛫 Sessionized Flight Legs",
     "🏢 Airport Congestion & Geofencing",
     "📈 Route Analytics",
-    "⚙️ GCP Data Architecture",
+    "⚙️ Local Data Architecture",
 ])
 
 # --- Tab 1: Live Airspace Radar ---
@@ -326,7 +327,7 @@ with tab_map:
 # --- Tab 2: Sessionized Flight Legs ---
 with tab_legs:
     st.markdown(
-        f"<div class='kpi-title'>Beam Session Window Reconstruction (`fact_flight_leg`)</div>",
+        f"<div class='kpi-title'>PySpark Session Windows (validated sessions pending dashboard integration)</div>",
         unsafe_allow_html=True,
     )
     col_l1, col_l2 = st.columns([1.5, 2.5])
@@ -400,14 +401,14 @@ with tab_airports:
         st.plotly_chart(fig_bar, use_container_width=True)
 
     with col_a2:
-        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Monitored Hub Geofences (5km BigQuery GIS Buffers)</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not active geofences)</div>", unsafe_allow_html=True)
         hubs_summary = [
             {"ICAO": code, "Name": m["name"], "Country": m["country"], "Buffer": "5,000m Polygon"}
             for code, m in HUB_AIRPORTS.items()
         ]
         st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
 
-    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Live Geofenced Takeoff & Landing Events (`fact_airport_event`)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Validated Airport Events (trajectory-based event model pending)</div>", unsafe_allow_html=True)
     st.dataframe(
         events_df[[
             "event_id", "airport_name", "event_type", "callsign", "distance_km", "vertical_rate_ms", "altitude_m"
@@ -418,7 +419,7 @@ with tab_airports:
 
 # --- Tab 4: Route Performance Analytics ---
 with tab_routes:
-    st.markdown(f"<div class='kpi-title'>Route Aggregations (`curated_flights.fact_route_agg`)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title'>Validated Route Aggregations (curated route mart pending integration)</div>", unsafe_allow_html=True)
     if not routes_df.empty:
         col_r1, col_r2 = st.columns([2.5, 1.5])
         with col_r1:
@@ -440,27 +441,27 @@ with tab_routes:
             )
             st.plotly_chart(fig_pie, use_container_width=True)
 
-# --- Tab 5: GCP Architecture & Verification ---
+# --- Tab 5: Local Architecture & Validation ---
 with tab_arch:
     st.markdown(
         f"""
         <div class="air-card">
-            <h3 style="margin-top:0; color:{text_color};">Airlytics End-to-End GCP Architecture</h3>
+            <h3 style="margin-top:0; color:{text_color};">Airlytics Local-First Architecture</h3>
             <p style="color:{text_muted}; font-size:0.9rem;">
-                This streaming analytics platform delivers real-time flight telemetry from transponder broadcast to analytical marts with guaranteed low latency and zero secrets.
+                The intended local pipeline is OpenSky REST → Python ingestion → Kafka → PySpark Structured Streaming → Parquet → DuckDB/dbt → Streamlit. The dashboard snapshot is not proof that every pipeline stage is running.
             </p>
             <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:1rem; margin-top:1rem;">
                 <div style="background:{bg_subtle}; padding:1rem; border-radius:8px; border:1px solid {border_color};">
                     <strong style="color:{accent_blue};">1. Ingestion</strong><br/>
-                    <span style="font-size:0.85rem; color:{text_muted};">Cloud Run Job + OpenSky REST Poller with exponential backoff & DLQ -> Pub/Sub topic <code>raw-flight-pings</code></span>
+                    <span style="font-size:0.85rem; color:{text_muted};">OpenSky REST poller, canonical validation, SQLite observation state and Kafka topics</span>
                 </div>
                 <div style="background:{bg_subtle}; padding:1rem; border-radius:8px; border:1px solid {border_color};">
                     <strong style="color:{accent_blue};">2. Streaming Engine</strong><br/>
-                    <span style="font-size:0.85rem; color:{text_muted};">Apache Beam (Dataflow Flex Template) -> 15-minute gap sessionization + 10-minute late data side output sink</span>
+                    <span style="font-size:0.85rem; color:{text_muted};">Kafka → PySpark Structured Streaming → event-time sessions → checkpointed Parquet</span>
                 </div>
                 <div style="background:{bg_subtle}; padding:1rem; border-radius:8px; border:1px solid {border_color};">
                     <strong style="color:{accent_blue};">3. Curated Marts</strong><br/>
-                    <span style="font-size:0.85rem; color:{text_muted};">Dataform incremental SQLX models + BigQuery GIS 5km spatial buffers for takeoff/landing detection</span>
+                    <span style="font-size:0.85rem; color:{text_muted};">DuckDB + dbt Core curated marts → dashboard. Integration is pending validation.</span>
                 </div>
             </div>
         </div>
