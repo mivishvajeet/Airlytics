@@ -219,9 +219,9 @@ with kpi3:
     st.markdown(
         f"""
         <div class="air-card">
-            <div class="kpi-title">Sessionized Flight Legs</div>
+            <div class="kpi-title">Closed Aircraft Sessions</div>
             <div class="kpi-value">{active_legs:,}</div>
-            <div class="kpi-badge">Validated sessions only</div>
+            <div class="kpi-badge">Spark → DuckDB / dbt</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -243,9 +243,9 @@ with kpi5:
     st.markdown(
         f"""
         <div class="air-card">
-            <div class="kpi-title">Takeoff / Landing Events</div>
+            <div class="kpi-title">Confirmed Airport Events</div>
             <div class="kpi-value">{len(events_df):,}</div>
-            <div class="kpi-badge">No inferred events</div>
+            <div class="kpi-badge">Not inferred</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -257,8 +257,8 @@ with kpi5:
 tab_map, tab_legs, tab_airports, tab_routes, tab_arch = st.tabs([
     "🗺️ Live Airspace Radar",
     "🛫 Sessionized Flight Legs",
-    "🏢 Airport Congestion & Geofencing",
-    "📈 Route Analytics",
+    "🏢 Airport Reference Hubs",
+    "📈 Aircraft Activity",
     "⚙️ Local Data Architecture",
 ])
 
@@ -354,10 +354,9 @@ with tab_legs:
             legs_df,
             x="duration_minutes",
             y="max_altitude_m",
-            color="status",
+            color="origin_country",
             hover_name="callsign",
-            title="Max Altitude vs Duration by Flight Leg",
-            color_discrete_map={"COMPLETED": "#22c55e", "IN-FLIGHT": "#2563eb"},
+            title="Session Altitude vs Duration",
         )
         fig_scatter.update_layout(
             paper_bgcolor=card_bg,
@@ -401,14 +400,14 @@ with tab_airports:
         st.plotly_chart(fig_bar, use_container_width=True)
 
     with col_a2:
-        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not active geofences)</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not geofences)</div>", unsafe_allow_html=True)
         hubs_summary = [
             {"ICAO": code, "Name": m["name"], "Country": m["country"], "Buffer": "5,000m Polygon"}
             for code, m in HUB_AIRPORTS.items()
         ]
         st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
 
-    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Validated Airport Events (trajectory-based event model pending)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Airport events are withheld until a trajectory-based classifier is validated.</div>", unsafe_allow_html=True)
     st.dataframe(
         events_df[[
             "event_id", "airport_name", "event_type", "callsign", "distance_km", "vertical_rate_ms", "altitude_m"
@@ -419,27 +418,30 @@ with tab_airports:
 
 # --- Tab 4: Route Performance Analytics ---
 with tab_routes:
-    st.markdown(f"<div class='kpi-title'>Validated Route Aggregations (curated route mart pending integration)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title'>Daily aircraft activity from the DuckDB / dbt mart (not airport-to-airport routes)</div>", unsafe_allow_html=True)
     if not routes_df.empty:
         col_r1, col_r2 = st.columns([2.5, 1.5])
         with col_r1:
             st.dataframe(routes_df, use_container_width=True, hide_index=True)
         with col_r2:
-            fig_pie = px.pie(
-                routes_df.head(6),
-                names="route",
-                values="flight_count",
-                title="Busiest Corridors Share",
-                hole=0.45,
+            activity = (
+                routes_df.groupby("callsign", dropna=False)["session_count"]
+                .sum().reset_index().sort_values("session_count", ascending=False).head(8)
             )
-            fig_pie.update_layout(
+            fig_activity = px.bar(
+                activity, x="callsign", y="session_count",
+                title="Sessions by Callsign",
+            )
+            fig_activity.update_layout(
                 paper_bgcolor=card_bg,
                 plot_bgcolor=card_bg,
                 font={"color": text_color},
                 margin={"l": 10, "r": 10, "t": 40, "b": 10},
                 height=300,
             )
-            st.plotly_chart(fig_pie, use_container_width=True)
+            st.plotly_chart(fig_activity, use_container_width=True)
+    else:
+        st.info("No dbt aircraft-activity mart found yet. Run the local Spark and dbt pipeline to populate this view.")
 
 # --- Tab 5: Local Architecture & Validation ---
 with tab_arch:
