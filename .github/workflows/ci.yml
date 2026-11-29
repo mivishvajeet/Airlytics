@@ -1,8 +1,8 @@
-name: Python tests
+name: Local pipeline checks
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "feat/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,20 +11,35 @@ permissions:
   contents: read
 
 jobs:
-  python-checks:
+  python-and-dbt-checks:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .
+      RAW_PARQUET_PATH: data/bronze/flight-pings
+      SESSION_PARQUET_PATH: data/silver/aircraft-sessions
+      DUCKDB_PATH: warehouse/airlytics.duckdb
+      DBT_MART_SCHEMA: main_marts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install project and test dependencies
+          cache: pip
+      - name: Install local project dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r ingest/requirements.txt
           pip install -r dashboard/requirements.txt
-          pip install pytest
-      - name: Run ingestion and dashboard tests
-        env:
-          PYTHONPATH: .
-        run: pytest -q ingest/tests dashboard/tests
+          pip install -r spark/requirements.txt
+          pip install pytest pyyaml dbt-core dbt-duckdb
+      - name: Run ingestion, Spark, dashboard and repository tests
+        run: pytest -q ingest/tests spark/tests dashboard/tests tests
+      - name: Create representative local Parquet datasets
+        run: |
+          mkdir -p warehouse "$HOME/.dbt"
+          python scripts/create_ci_parquet_fixtures.py
+          cp dbt_airlytics/profiles.yml.example "$HOME/.dbt/profiles.yml"
+      - name: Validate dbt against DuckDB and Parquet
+        run: |
+          dbt debug --project-dir dbt_airlytics
+          dbt build --project-dir dbt_airlytics
