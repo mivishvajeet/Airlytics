@@ -3,7 +3,7 @@ airlytics:
   outputs:
     local:
       type: duckdb
-      path: warehouse/airlytics.duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'warehouse/airlytics.duckdb') }}"
       schema: main
       threads: 4
       extensions:
