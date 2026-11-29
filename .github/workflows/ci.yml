@@ -16,10 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  python-and-dbt-checks:
+  local-pipeline:
     runs-on: ubuntu-latest
     env:
       PYTHONPATH: .
+      KAFKA_BOOTSTRAP_SERVERS: localhost:19092
+      KAFKA_TOPIC: raw-flight-pings
       RAW_PARQUET_PATH: data/bronze/flight-pings
       SESSION_PARQUET_PATH: data/silver/aircraft-sessions
       DUCKDB_PATH: warehouse/airlytics.duckdb
@@ -44,12 +46,78 @@ jobs:
           pip install pytest pyyaml dbt-core dbt-duckdb
       - name: Run ingestion, Spark, dashboard and repository tests
         run: pytest -q ingest/tests spark/tests dashboard/tests tests
-      - name: Create representative local Parquet datasets
+      - name: Start local Kafka broker
+        run: |
+          docker compose up -d kafka
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; then
+              echo "Kafka is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs kafka
+          exit 1
+      - name: Run Kafka → Spark → Parquet integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data/bronze/flight-pings data/silver/aircraft-sessions
+          spark-submit \
+            --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 \
+            spark/streaming_pipeline.py \
+            --kafka-bootstrap localhost:19092 \
+            --topic raw-flight-pings \
+            --starting-offsets earliest \
+            --raw-output-path data/bronze/flight-pings \
+            --raw-checkpoint-dir data/checkpoints/flight-pings \
+            --output-path data/silver/aircraft-sessions \
+            --checkpoint-dir data/checkpoints/aircraft-sessions \
+            > /tmp/airlytics-spark.log 2>&1 &
+          SPARK_PID=$!
+          cleanup() {
+            kill -INT "$SPARK_PID" 2>/dev/null || true
+            wait "$SPARK_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          sleep 25
+          python scripts/publish_ci_kafka_fixture.py
+          RAW_FILE=""
+          SESSION_FILE=""
+          for attempt in $(seq 1 90); do
+            RAW_FILE="$(find data/bronze/flight-pings -type f -name '*.parquet' -print -quit)"
+            SESSION_FILE="$(find data/silver/aircraft-sessions -type f -name '*.parquet' -print -quit)"
+            if [[ -n "$RAW_FILE" && -n "$SESSION_FILE" ]]; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ -z "$RAW_FILE" || -z "$SESSION_FILE" ]]; then
+            cat /tmp/airlytics-spark.log
+            echo "Spark did not write both bronze pings and a closed silver session."
+            exit 1
+          fi
+          cleanup
+          trap - EXIT
+          echo "Bronze output: $RAW_FILE"
+          echo "Silver output: $SESSION_FILE"
+      - name: Build dbt marts and verify dashboard reads them
         run: |
           mkdir -p warehouse "$HOME/.dbt"
-          python scripts/create_ci_parquet_fixtures.py
           cp dbt_airlytics/profiles.yml.example "$HOME/.dbt/profiles.yml"
-      - name: Validate dbt against DuckDB and Parquet
-        run: |
           dbt debug --project-dir dbt_airlytics
           dbt build --project-dir dbt_airlytics
+          python - <<'PY'
+          from dashboard.data_provider import DashboardDataProvider
+
+          provider = DashboardDataProvider()
+          sessions = provider.get_curated_flight_legs()
+          activity = provider.get_route_aggregates()
+          assert not sessions.empty, "Dashboard did not load the curated session mart"
+          assert not activity.empty, "Dashboard did not load the daily activity mart"
+          assert sessions.iloc[0]["data_source"] == "DuckDB / dbt"
+          print(f"Dashboard loaded {len(sessions)} curated sessions and {len(activity)} activity rows.")
+          PY
+      - name: Stop local services
+        if: always()
+        run: docker compose down -v
