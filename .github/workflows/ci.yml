@@ -1,4 +1,4 @@
-name: Python tests
+name: Local pipeline checks
 
 on:
   push:
@@ -10,21 +10,149 @@ on:
 permissions:
   contents: read
 
+# Avoid paying for stale duplicate runs as new commits arrive on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  python-checks:
+  local-pipeline:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .
+      KAFKA_BOOTSTRAP_SERVERS: localhost:19092
+      KAFKA_TOPIC: raw-flight-pings
+      RAW_PARQUET_PATH: data/bronze/flight-pings
+      SESSION_PARQUET_PATH: data/silver/aircraft-sessions
+      DUCKDB_PATH: warehouse/airlytics.duckdb
+      DBT_MART_SCHEMA: main_marts
     steps:
       - uses: actions/checkout@v4
+      - name: Set up Java 17 for PySpark
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install project and test dependencies
+          cache: pip
+      - name: Install local project dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r ingest/requirements.txt
           pip install -r dashboard/requirements.txt
-          pip install pytest
-      - name: Run ingestion and dashboard tests
-        env:
-          PYTHONPATH: .
-        run: pytest -q ingest/tests dashboard/tests
+          pip install -r spark/requirements.txt
+          pip install pytest pyyaml dbt-core dbt-duckdb
+      - name: Run ingestion, Spark, dashboard and repository tests
+        run: pytest -q ingest/tests spark/tests dashboard/tests tests
+      - name: Start local Kafka broker
+        run: |
+          docker compose up -d kafka
+          KAFKA_READY=false
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; then
+              KAFKA_READY=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$KAFKA_READY" != "true" ]; then
+            docker compose logs kafka
+            exit 1
+          fi
+          docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server localhost:9092 \
+            --create --if-not-exists --topic raw-flight-pings \
+            --partitions 3 --replication-factor 1
+      - name: Run Kafka → Spark → Parquet integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data/bronze/flight-pings data/silver/aircraft-sessions
+          spark-submit \
+            --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 \
+            spark/streaming_pipeline.py \
+            --kafka-bootstrap localhost:19092 \
+            --topic raw-flight-pings \
+            --starting-offsets earliest \
+            --raw-output-path data/bronze/flight-pings \
+            --raw-checkpoint-dir data/checkpoints/flight-pings \
+            --output-path data/silver/aircraft-sessions \
+            --checkpoint-dir data/checkpoints/aircraft-sessions \
+            > /tmp/airlytics-spark.log 2>&1 &
+          SPARK_PID=$!
+          cleanup() {
+            kill -INT "$SPARK_PID" 2>/dev/null || true
+            for attempt in $(seq 1 30); do
+              if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+                wait "$SPARK_PID" 2>/dev/null || true
+                return
+              fi
+              sleep 2
+            done
+            kill -TERM "$SPARK_PID" 2>/dev/null || true
+            wait "$SPARK_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          SPARK_READY=false
+          for attempt in $(seq 1 90); do
+            if grep -q "AIRLYTICS_STREAMS_STARTED" /tmp/airlytics-spark.log; then
+              SPARK_READY=true
+              break
+            fi
+            if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+              cat /tmp/airlytics-spark.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "$SPARK_READY" != "true" ]]; then
+            cat /tmp/airlytics-spark.log
+            echo "Spark did not finish starting its streaming queries."
+            exit 1
+          fi
+          python scripts/publish_ci_kafka_fixture.py
+          RAW_FILE=""
+          SESSION_FILE=""
+          for attempt in $(seq 1 90); do
+            RAW_FILE="$(find data/bronze/flight-pings -type f -name '*.parquet' -print -quit)"
+            SESSION_FILE="$(find data/silver/aircraft-sessions -type f -name '*.parquet' -print -quit)"
+            if [[ -n "$RAW_FILE" && -n "$SESSION_FILE" ]]; then
+              break
+            fi
+            if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+              cat /tmp/airlytics-spark.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ -z "$RAW_FILE" || -z "$SESSION_FILE" ]]; then
+            cat /tmp/airlytics-spark.log
+            echo "Spark did not write both bronze pings and a closed silver session."
+            exit 1
+          fi
+          cleanup
+          trap - EXIT
+          echo "Bronze output: $RAW_FILE"
+          echo "Silver output: $SESSION_FILE"
+      - name: Build dbt marts and verify dashboard reads them
+        run: |
+          mkdir -p warehouse "$HOME/.dbt"
+          cp dbt_airlytics/profiles.yml.example "$HOME/.dbt/profiles.yml"
+          dbt debug --project-dir dbt_airlytics
+          dbt build --project-dir dbt_airlytics
+          python - <<'PY'
+          from dashboard.data_provider import DashboardDataProvider
+
+          provider = DashboardDataProvider()
+          sessions = provider.get_curated_flight_legs()
+          activity = provider.get_route_aggregates()
+          assert not sessions.empty, "Dashboard did not load the curated session mart"
+          assert not activity.empty, "Dashboard did not load the daily activity mart"
+          assert sessions.iloc[0]["data_source"] == "DuckDB / dbt"
+          print(f"Dashboard loaded {len(sessions)} curated sessions and {len(activity)} activity rows.")
+          PY
+      - name: Stop local services
+        if: always()
+        run: docker compose down -v

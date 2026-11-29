@@ -135,7 +135,7 @@ def start_parquet_query(
     output_path: str,
     checkpoint_dir: str,
 ) -> StreamingQuery:
-    """Write completed sessions to local Parquet in append mode."""
+    """Write a streaming DataFrame to local Parquet in append mode."""
     return (
         df.writeStream
         .outputMode("append")
@@ -147,6 +147,24 @@ def start_parquet_query(
     )
 
 
+def start_streaming_outputs(
+    parsed_pings: DataFrame,
+    output_path: str,
+    checkpoint_dir: str,
+    raw_output_path: str,
+    raw_checkpoint_dir: str,
+) -> list[StreamingQuery]:
+    """Persist bronze pings and closed Spark aircraft sessions separately.
+
+    Each sink has its own checkpoint. Session rows are emitted only after the
+    event-time watermark closes the 15-minute inactivity window.
+    """
+    sessions = sessionize_flight_legs(parsed_pings)
+    raw_query = start_parquet_query(parsed_pings, raw_output_path, raw_checkpoint_dir)
+    session_query = start_parquet_query(sessions, output_path, checkpoint_dir)
+    return [raw_query, session_query]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Airlytics local Spark streaming pipeline")
     parser.add_argument(
@@ -155,9 +173,13 @@ def main() -> None:
     )
     parser.add_argument("--topic", default=os.getenv("KAFKA_TOPIC", "raw-flight-pings"))
     parser.add_argument("--output-path", "--parquet-path", dest="output_path",
-                        default=os.getenv("PARQUET_PATH", "data/bronze/flight-legs"))
+                        default=os.getenv("PARQUET_PATH", "data/silver/aircraft-sessions"))
     parser.add_argument("--checkpoint-dir",
-                        default=os.getenv("CHECKPOINT_DIR", "data/checkpoints/flight-legs"))
+                        default=os.getenv("CHECKPOINT_DIR", "data/checkpoints/aircraft-sessions"))
+    parser.add_argument("--raw-output-path",
+                        default=os.getenv("RAW_PARQUET_PATH", "data/bronze/flight-pings"))
+    parser.add_argument("--raw-checkpoint-dir",
+                        default=os.getenv("RAW_CHECKPOINT_DIR", "data/checkpoints/flight-pings"))
     parser.add_argument("--starting-offsets", choices=["earliest", "latest"], default="earliest")
     args = parser.parse_args()
 
@@ -175,14 +197,27 @@ def main() -> None:
         .option("failOnDataLoss", "true")
         .load()
     )
-    legs = sessionize_flight_legs(parse_and_watermark_pings(raw))
-    query = start_parquet_query(legs, args.output_path, args.checkpoint_dir)
+    parsed_pings = parse_and_watermark_pings(raw)
+    queries = start_streaming_outputs(
+        parsed_pings=parsed_pings,
+        output_path=args.output_path,
+        checkpoint_dir=args.checkpoint_dir,
+        raw_output_path=args.raw_output_path,
+        raw_checkpoint_dir=args.raw_checkpoint_dir,
+    )
+    logger.info(
+        "Writing validated pings to %s and closed aircraft sessions to %s",
+        args.raw_output_path,
+        args.output_path,
+    )
+    print("AIRLYTICS_STREAMS_STARTED", flush=True)
 
     try:
-        query.awaitTermination()
+        spark.streams.awaitAnyTermination()
     except KeyboardInterrupt:
-        logger.info("Stopping stream gracefully...")
-        query.stop()
+        logger.info("Stopping streams gracefully...")
+        for query in queries:
+            query.stop()
     finally:
         spark.stop()
 

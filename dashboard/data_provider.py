@@ -43,9 +43,9 @@ PING_COLUMNS = [
     "distance_to_hub_km", "data_source",
 ]
 LEG_COLUMNS = [
-    "flight_leg_id", "icao24", "callsign", "origin_airport", "origin_airport_name",
-    "destination_airport", "destination_airport_name", "duration_minutes",
-    "max_altitude_m", "avg_velocity_ms", "pings_count", "status", "data_source",
+    "flight_leg_id", "icao24", "callsign", "origin_country", "session_start",
+    "session_end", "duration_minutes", "max_altitude_m", "avg_velocity_ms",
+    "pings_count", "status", "data_source",
 ]
 EVENT_COLUMNS = [
     "event_id", "airport_icao", "airport_name", "event_type", "icao24",
@@ -178,36 +178,51 @@ class DashboardDataProvider:
             })
         return _frame(records, PING_COLUMNS)
 
-    def get_curated_flight_legs(self, pings_df: Any) -> Any:
-        """Return no route claims until a validated session mart is connected."""
-        # A single live snapshot cannot establish an aircraft's origin,
-        # destination, or complete flight duration.
-        return self._empty(LEG_COLUMNS)
+    def _query_duckdb_mart(self, table_name: str) -> Any:
+        """Read a dbt materialization from the local DuckDB warehouse."""
+        if not PANDAS_AVAILABLE:
+            return self._empty([])
+        import os
+        try:
+            import duckdb
+        except ImportError:
+            return self._empty([])
+        database_path = os.getenv("DUCKDB_PATH", "warehouse/airlytics.duckdb")
+        schema = os.getenv("DBT_MART_SCHEMA", "main_marts")
+        try:
+            with duckdb.connect(database_path, read_only=True) as connection:
+                return connection.execute(
+                    f'SELECT * FROM "{schema}"."{table_name}"'
+                ).df()
+        except (duckdb.Error, OSError):
+            return self._empty([])
 
-    def get_airport_events(self, pings_df: Any) -> Any:
-        """Return no confirmed airport events from proximity/vertical-rate alone."""
-        # One position near an airport is not sufficient evidence of takeoff
-        # or landing. Event inference belongs in a validated trajectory model.
+    def get_curated_flight_legs(self, pings_df: Any = None) -> Any:
+        """Read Spark-sessionized, dbt-curated aircraft sessions from DuckDB."""
+        frame = self._query_duckdb_mart("fact_flight_leg")
+        if frame.empty:
+            return _frame([], LEG_COLUMNS)
+        frame = frame.copy()
+        frame["origin_airport"] = None
+        frame["origin_airport_name"] = None
+        frame["destination_airport"] = None
+        frame["destination_airport_name"] = None
+        frame["pings_count"] = frame["ping_count"]
+        frame["status"] = "CLOSED SESSION"
+        frame["data_source"] = "DuckDB / dbt"
+        return frame[LEG_COLUMNS]
+
+    def get_airport_events(self, pings_df: Any = None) -> Any:
+        """No airport events are shown until a trajectory classifier is validated."""
         return self._empty(EVENT_COLUMNS)
 
-    def get_route_aggregates(self, legs_df: Any) -> Any:
-        """Aggregate only validated route records; do not manufacture routes."""
-        if not PANDAS_AVAILABLE or legs_df is None or legs_df.empty:
-            return self._empty(ROUTE_COLUMNS)
-        required = {"origin_airport", "destination_airport", "flight_leg_id"}
-        if not required.issubset(set(legs_df.columns)):
-            return self._empty(ROUTE_COLUMNS)
-        valid = legs_df.dropna(subset=["origin_airport", "destination_airport"]).copy()
-        if valid.empty:
-            return self._empty(ROUTE_COLUMNS)
-        valid["route"] = valid["origin_airport"] + " → " + valid["destination_airport"]
-        aggregations: Dict[str, Tuple[str, str]] = {
-            "flight_count": ("flight_leg_id", "count"),
-        }
-        if "duration_minutes" in valid.columns:
-            aggregations["avg_duration_min"] = ("duration_minutes", "mean")
-        if "avg_velocity_ms" in valid.columns:
-            aggregations["avg_velocity_ms"] = ("avg_velocity_ms", "mean")
-        if "max_altitude_m" in valid.columns:
-            aggregations["max_altitude_m"] = ("max_altitude_m", "max")
-        return valid.groupby("route").agg(**aggregations).reset_index()
+    def get_route_aggregates(self, legs_df: Any = None) -> Any:
+        """Read daily aircraft activity aggregates; these are not airport routes."""
+        frame = self._query_duckdb_mart("fact_route_agg")
+        if frame.empty:
+            return _frame([], [
+                "operating_date", "callsign", "origin_country", "session_count",
+                "avg_session_minutes", "avg_speed_mps", "max_altitude_m",
+                "observed_ping_count",
+            ])
+        return frame

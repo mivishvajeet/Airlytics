@@ -219,9 +219,9 @@ with kpi3:
     st.markdown(
         f"""
         <div class="air-card">
-            <div class="kpi-title">Sessionized Flight Legs</div>
+            <div class="kpi-title">Closed Aircraft Sessions</div>
             <div class="kpi-value">{active_legs:,}</div>
-            <div class="kpi-badge">Validated sessions only</div>
+            <div class="kpi-badge">Spark → DuckDB / dbt</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -243,9 +243,9 @@ with kpi5:
     st.markdown(
         f"""
         <div class="air-card">
-            <div class="kpi-title">Takeoff / Landing Events</div>
+            <div class="kpi-title">Airport Events (disabled)</div>
             <div class="kpi-value">{len(events_df):,}</div>
-            <div class="kpi-badge">No inferred events</div>
+            <div class="kpi-badge">Not inferred</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -256,9 +256,9 @@ with kpi5:
 # -----------------------------------------------------------------------------
 tab_map, tab_legs, tab_airports, tab_routes, tab_arch = st.tabs([
     "🗺️ Live Airspace Radar",
-    "🛫 Sessionized Flight Legs",
-    "🏢 Airport Congestion & Geofencing",
-    "📈 Route Analytics",
+    "🛫 Curated Aircraft Sessions",
+    "🏢 Airport Reference Hubs",
+    "📈 Aircraft Activity",
     "⚙️ Local Data Architecture",
 ])
 
@@ -324,10 +324,10 @@ with tab_map:
         hide_index=True,
     )
 
-# --- Tab 2: Sessionized Flight Legs ---
+# --- Tab 2: Curated Aircraft Sessions ---
 with tab_legs:
     st.markdown(
-        f"<div class='kpi-title'>PySpark Session Windows (validated sessions pending dashboard integration)</div>",
+        f"<div class='kpi-title'>Closed sessions from DuckDB / dbt (`fact_flight_leg`)</div>",
         unsafe_allow_html=True,
     )
     col_l1, col_l2 = st.columns([1.5, 2.5])
@@ -337,7 +337,7 @@ with tab_legs:
             legs_df,
             x="duration_minutes",
             nbins=15,
-            title="Flight Duration Distribution (Minutes)",
+            title="Closed Session Duration (Minutes)",
             color_discrete_sequence=[accent_blue],
         )
         fig_hist.update_layout(
@@ -354,10 +354,9 @@ with tab_legs:
             legs_df,
             x="duration_minutes",
             y="max_altitude_m",
-            color="status",
+            color="origin_country",
             hover_name="callsign",
-            title="Max Altitude vs Duration by Flight Leg",
-            color_discrete_map={"COMPLETED": "#22c55e", "IN-FLIGHT": "#2563eb"},
+            title="Session Altitude vs Duration",
         )
         fig_scatter.update_layout(
             paper_bgcolor=card_bg,
@@ -368,78 +367,58 @@ with tab_legs:
         )
         st.plotly_chart(fig_scatter, use_container_width=True)
 
-    st.dataframe(
-        legs_df[[
-            "flight_leg_id", "callsign", "origin_airport_name", "destination_airport_name", "duration_minutes", "max_altitude_m", "avg_velocity_ms", "status"
-        ]],
-        use_container_width=True,
-        hide_index=True,
-    )
+    if legs_df.empty:
+        st.info("No curated sessions are available yet. Start Kafka and Spark, wait for the 15-minute inactivity watermark to close sessions, then run dbt build.")
+    else:
+        st.dataframe(
+            legs_df[[
+                "flight_leg_id", "icao24", "callsign", "origin_country",
+                "session_start", "session_end", "duration_minutes",
+                "max_altitude_m", "avg_velocity_ms", "pings_count"
+            ]],
+            use_container_width=True,
+            hide_index=True,
+        )
 
-# --- Tab 3: Airport Congestion & Geofencing ---
+# --- Tab 3: Airport Reference Hubs ---
 with tab_airports:
-    col_a1, col_a2 = st.columns([2, 2])
-
-    with col_a1:
-        hub_counts = events_df.groupby(["airport_icao", "event_type"]).size().reset_index(name="event_count")
-        fig_bar = px.bar(
-            hub_counts,
-            x="airport_icao",
-            y="event_count",
-            color="event_type",
-            barmode="group",
-            title="Takeoffs vs Landings by European Hub",
-            color_discrete_map={"TAKEOFF": "#22c55e", "LANDING": "#3b82f6"},
-        )
-        fig_bar.update_layout(
-            paper_bgcolor=card_bg,
-            plot_bgcolor=card_bg,
-            font={"color": text_color},
-            margin={"l": 20, "r": 20, "t": 40, "b": 20},
-            height=320,
-        )
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with col_a2:
-        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not active geofences)</div>", unsafe_allow_html=True)
-        hubs_summary = [
-            {"ICAO": code, "Name": m["name"], "Country": m["country"], "Buffer": "5,000m Polygon"}
-            for code, m in HUB_AIRPORTS.items()
-        ]
-        st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
-
-    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Validated Airport Events (trajectory-based event model pending)</div>", unsafe_allow_html=True)
-    st.dataframe(
-        events_df[[
-            "event_id", "airport_name", "event_type", "callsign", "distance_km", "vertical_rate_ms", "altitude_m"
-        ]],
-        use_container_width=True,
-        hide_index=True,
+    st.info(
+        "Airport reference points are shown for geographic context only. "
+        "Airlytics does not currently infer takeoffs, landings, or airport congestion "
+        "from isolated ADS-B positions."
     )
+    hubs_summary = [
+        {"ICAO": code, "Name": meta["name"], "Country": meta["country"], "Purpose": "Reference only"}
+        for code, meta in HUB_AIRPORTS.items()
+    ]
+    st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
 
-# --- Tab 4: Route Performance Analytics ---
+# --- Tab 4: Daily Aircraft Activity ---
 with tab_routes:
-    st.markdown(f"<div class='kpi-title'>Validated Route Aggregations (curated route mart pending integration)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title'>Daily aircraft activity from the DuckDB / dbt mart (not airport-to-airport routes)</div>", unsafe_allow_html=True)
     if not routes_df.empty:
         col_r1, col_r2 = st.columns([2.5, 1.5])
         with col_r1:
             st.dataframe(routes_df, use_container_width=True, hide_index=True)
         with col_r2:
-            fig_pie = px.pie(
-                routes_df.head(6),
-                names="route",
-                values="flight_count",
-                title="Busiest Corridors Share",
-                hole=0.45,
+            activity = (
+                routes_df.groupby("callsign", dropna=False)["session_count"]
+                .sum().reset_index().sort_values("session_count", ascending=False).head(8)
             )
-            fig_pie.update_layout(
+            fig_activity = px.bar(
+                activity, x="callsign", y="session_count",
+                title="Sessions by Callsign",
+            )
+            fig_activity.update_layout(
                 paper_bgcolor=card_bg,
                 plot_bgcolor=card_bg,
                 font={"color": text_color},
                 margin={"l": 10, "r": 10, "t": 40, "b": 10},
                 height=300,
             )
-            st.plotly_chart(fig_pie, use_container_width=True)
+            st.plotly_chart(fig_activity, use_container_width=True)
+    else:
+        st.info("No dbt aircraft-activity mart found yet. Run the local Spark and dbt pipeline to populate this view.")
 
 # --- Tab 5: Local Architecture & Validation ---
 with tab_arch:

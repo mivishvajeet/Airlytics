@@ -3,5 +3,4 @@ plotly>=5.18.0
 pandas>=2.0.0
 numpy>=1.24.0
 pydeck>=0.8.0
-google-cloud-bigquery>=3.11.0
-
+duckdb>=1.1.0

@@ -1,6 +1,6 @@
 COMPOSE := docker compose
 
-.PHONY: up down logs ps clean test
+.PHONY: up down logs ps clean test dashboard dbt
 
 up:
 	$(COMPOSE) up -d kafka kafka-ui
@@ -18,4 +18,10 @@ clean:
 	$(COMPOSE) down -v
 
 test:
-	PYTHONPATH=. python -m pytest -q ingest/tests spark/tests tests
+	PYTHONPATH=. python -m pytest -q ingest/tests spark/tests dashboard/tests tests
+
+dashboard:
+	streamlit run dashboard/app.py
+
+dbt:
+	dbt build --project-dir dbt_airlytics

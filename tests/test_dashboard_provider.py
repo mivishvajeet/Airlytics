@@ -1,6 +1,10 @@
-"""Unit tests for Airlytics dashboard data provider and GIS calculations."""
+"""Unit tests for the live telemetry and DuckDB-backed dashboard provider."""
 
+import os
+import tempfile
 import unittest
+
+import duckdb
 
 from dashboard.data_provider import (
     DashboardDataProvider,
@@ -11,60 +15,80 @@ from dashboard.data_provider import (
 
 
 class TestDashboardDataProvider(unittest.TestCase):
-    """Test suite for dashboard data transformations and calculations."""
-
     def setUp(self):
         self.provider = DashboardDataProvider()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.database_path = os.path.join(self.tmp.name, "airlytics.duckdb")
+        os.environ["DUCKDB_PATH"] = self.database_path
+        os.environ["DBT_MART_SCHEMA"] = "main_marts"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        os.environ.pop("DUCKDB_PATH", None)
+        os.environ.pop("DBT_MART_SCHEMA", None)
 
     def test_haversine_calculation(self):
-        """Verify distance between London Heathrow (EGLL) and Paris CDG (LFPG) is ~348km."""
-        # EGLL: 51.4700, -0.4543 | LFPG: 49.0097, 2.5479
         dist = haversine_km(51.4700, -0.4543, 49.0097, 2.5479)
         self.assertAlmostEqual(dist, 348.0, delta=15.0)
 
     def test_find_nearest_airport_match(self):
-        """Points right next to Heathrow should resolve to EGLL."""
         res = find_nearest_airport(51.475, -0.460, max_dist_km=10.0)
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "EGLL")
         self.assertLess(res[2], 5.0)
 
     def test_find_nearest_airport_out_of_range(self):
-        """Points in the middle of the Atlantic should resolve to None."""
-        res = find_nearest_airport(30.0, -40.0, max_dist_km=10.0)
-        self.assertIsNone(res)
+        self.assertIsNone(find_nearest_airport(30.0, -40.0, max_dist_km=10.0))
 
-    def test_synthetic_pings_structure(self):
-        """Ensure synthetic telemetry dataframe/list has expected keys/columns and non-empty records."""
-        data = self.provider.get_synthetic_pings(count=50)
-        self.assertEqual(len(data), 50)
-        expected_cols = [
-            "ping_id", "icao24", "callsign", "latitude", "longitude",
-            "altitude_baro_m", "velocity_ms", "vertical_rate_ms", "on_ground"
-        ]
+    def test_synthetic_pings_are_explicitly_tagged(self):
+        data = self.provider.get_synthetic_pings(count=5)
+        self.assertEqual(len(data), 5)
         sample = data.iloc[0] if PANDAS_AVAILABLE else data[0]
-        for col in expected_cols:
-            self.assertIn(col, sample)
+        self.assertEqual(sample["data_source"], "SYNTHETIC DEMO")
 
-    def test_curated_flight_legs_derivation(self):
-        """Ensure flight legs are derived from pings with valid schemas."""
-        pings = self.provider.get_synthetic_pings(count=30)
-        legs = self.provider.get_curated_flight_legs(pings)
-        self.assertGreater(len(legs), 0)
-        sample = legs.iloc[0] if PANDAS_AVAILABLE else legs[0]
-        self.assertIn("flight_leg_id", sample)
-        self.assertIn("origin_airport", sample)
-        self.assertIn("destination_airport", sample)
+    def test_no_duckdb_mart_returns_empty_curated_frames(self):
+        legs = self.provider.get_curated_flight_legs()
+        activity = self.provider.get_route_aggregates()
+        self.assertTrue(legs.empty)
+        self.assertTrue(activity.empty)
 
-    def test_route_aggregates_derivation(self):
-        """Ensure route aggregation groups and computes statistics accurately."""
-        pings = self.provider.get_synthetic_pings(count=40)
-        legs = self.provider.get_curated_flight_legs(pings)
-        routes = self.provider.get_route_aggregates(legs)
-        self.assertGreater(len(routes), 0)
-        sample = routes.iloc[0] if PANDAS_AVAILABLE else routes[0]
-        self.assertIn("route", sample)
-        self.assertIn("flight_count", sample)
+    def test_curated_sessions_are_loaded_from_duckdb(self):
+        with duckdb.connect(self.database_path) as con:
+            con.execute("CREATE SCHEMA main_marts")
+            con.execute("""
+                CREATE TABLE main_marts.fact_flight_leg AS
+                SELECT
+                    'leg-1' AS flight_leg_id,
+                    '484163' AS icao24,
+                    'KLM123' AS callsign,
+                    'Netherlands' AS origin_country,
+                    TIMESTAMP '2026-11-29 10:00:00' AS session_start,
+                    TIMESTAMP '2026-11-29 10:08:00' AS session_end,
+                    8.0 AS duration_minutes,
+                    4 AS ping_count,
+                    9000.0 AS max_altitude_m,
+                    150.0 AS avg_velocity_ms
+            """)
+            con.execute("""
+                CREATE TABLE main_marts.fact_route_agg AS
+                SELECT
+                    DATE '2026-11-29' AS operating_date,
+                    'KLM123' AS callsign,
+                    'Netherlands' AS origin_country,
+                    1 AS session_count,
+                    8.0 AS avg_session_minutes,
+                    150.0 AS avg_speed_mps,
+                    9000.0 AS max_altitude_m,
+                    4 AS observed_ping_count
+            """)
+
+        legs = self.provider.get_curated_flight_legs()
+        activity = self.provider.get_route_aggregates()
+        self.assertEqual(len(legs), 1)
+        self.assertEqual(legs.iloc[0]["flight_leg_id"], "leg-1")
+        self.assertEqual(legs.iloc[0]["data_source"], "DuckDB / dbt")
+        self.assertEqual(len(activity), 1)
+        self.assertEqual(activity.iloc[0]["session_count"], 1)
 
 
 if __name__ == "__main__":

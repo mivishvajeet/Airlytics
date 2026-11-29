@@ -1,4 +1,4 @@
-"""Unit test verifying dbt project structure, models, sources, and BigQuery GIS syntax."""
+"""Tests for the local DuckDB/dbt project and its Parquet contracts."""
 
 import os
 import unittest
@@ -14,63 +14,51 @@ DBT_DIR = os.path.join(ROOT_DIR, "dbt_airlytics")
 
 
 class TestDbtProject(unittest.TestCase):
-    """Validate dbt project configurations, SQL models, and schema tests."""
-
     def test_dbt_project_configuration(self):
-        """dbt_project.yml must declare name and model configurations."""
         project_file = os.path.join(DBT_DIR, "dbt_project.yml")
         self.assertTrue(os.path.exists(project_file))
-        with open(project_file, "r", encoding="utf-8") as f:
-            content = f.read()
-        self.assertIn("name: 'airlytics'", content)
-        self.assertIn("profile: 'airlytics'", content)
-        self.assertIn("models:", content)
+        with open(project_file, encoding="utf-8") as stream:
+            content = stream.read()
+        self.assertIn("name:", content)
+        self.assertIn("profile:", content)
         if YAML_AVAILABLE:
             config = yaml.safe_load(content)
             self.assertEqual(config["name"], "airlytics")
+            self.assertEqual(config["profile"], "airlytics")
 
-    def test_required_dbt_models_exist(self):
-        """All staging and marts models must exist."""
-        expected_models = [
-            "staging/stg_raw_pings.sql",
-            "staging/stg_airports.sql",
-            "staging/sources.yml",
-            "staging/schema.yml",
-            "marts/dim_airport.sql",
-            "marts/fact_flight_leg.sql",
-            "marts/fact_airport_event.sql",
-            "marts/fact_route_agg.sql",
-            "marts/schema.yml",
+    def test_required_models_exist(self):
+        expected = [
+            "models/staging/stg_raw_pings.sql",
+            "models/staging/stg_airports.sql",
+            "models/staging/sources.yml",
+            "models/marts/dim_airport.sql",
+            "models/marts/fact_flight_leg.sql",
+            "models/marts/fact_airport_event.sql",
+            "models/marts/fact_route_agg.sql",
+            "models/marts/schema.yml",
         ]
-        for rel_path in expected_models:
-            full_path = os.path.join(DBT_DIR, "models", rel_path)
-            self.assertTrue(os.path.exists(full_path), f"Missing dbt model file: {rel_path}")
+        for relative_path in expected:
+            self.assertTrue(os.path.exists(os.path.join(DBT_DIR, relative_path)), relative_path)
 
-    def test_bigquery_gis_usage_in_marts(self):
-        """dim_airport and fact_airport_event must utilize BigQuery GIS functions."""
-        dim_airport = os.path.join(DBT_DIR, "models", "staging", "stg_airports.sql")
-        fact_event = os.path.join(DBT_DIR, "models", "marts", "fact_airport_event.sql")
-
-        with open(dim_airport, "r", encoding="utf-8") as f:
-            content = f.read()
-        self.assertIn("ST_BUFFER", content)
-        self.assertIn("ST_GEOGPOINT", content)
-
-        with open(fact_event, "r", encoding="utf-8") as f:
-            content = f.read()
-        self.assertIn("ST_CONTAINS", content)
-        self.assertIn("ST_DISTANCE", content)
-
-    def test_custom_data_quality_tests_exist(self):
-        """Custom singular tests must be present in tests/ directory."""
-        expected_tests = [
-            "assert_deduplication_rate.sql",
-            "assert_valid_flight_duration.sql",
-            "assert_airspace_freshness.sql",
+    def test_active_models_use_duckdb_parquet_not_bigquery(self):
+        paths = [
+            "models/staging/stg_raw_pings.sql",
+            "models/marts/fact_flight_leg.sql",
         ]
-        for t in expected_tests:
-            full_path = os.path.join(DBT_DIR, "tests", t)
-            self.assertTrue(os.path.exists(full_path), f"Missing dbt test file: {t}")
+        for relative_path in paths:
+            with open(os.path.join(DBT_DIR, relative_path), encoding="utf-8") as stream:
+                sql = stream.read().upper()
+            self.assertIn("READ_PARQUET", sql)
+            self.assertNotIn("ST_GEOG", sql)
+            self.assertNotIn("INT64", sql)
+            self.assertNotIn("FLOAT64", sql)
+
+    def test_airport_events_are_not_fabricated(self):
+        path = os.path.join(DBT_DIR, "models", "marts", "fact_airport_event.sql")
+        with open(path, encoding="utf-8") as stream:
+            sql = stream.read().upper()
+        self.assertIn("WHERE FALSE", sql)
+        self.assertNotIn("ST_CONTAINS", sql)
 
 
 if __name__ == "__main__":
