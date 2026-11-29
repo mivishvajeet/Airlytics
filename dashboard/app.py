@@ -327,7 +327,7 @@ with tab_map:
 # --- Tab 2: Sessionized Flight Legs ---
 with tab_legs:
     st.markdown(
-        f"<div class='kpi-title'>Beam Session Window Reconstruction (`fact_flight_leg`)</div>",
+        f"<div class='kpi-title'>PySpark Session Windows (validated sessions pending dashboard integration)</div>",
         unsafe_allow_html=True,
     )
     col_l1, col_l2 = st.columns([1.5, 2.5])
@@ -401,14 +401,14 @@ with tab_airports:
         st.plotly_chart(fig_bar, use_container_width=True)
 
     with col_a2:
-        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Monitored Hub Geofences (5km BigQuery GIS Buffers)</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not active geofences)</div>", unsafe_allow_html=True)
         hubs_summary = [
             {"ICAO": code, "Name": m["name"], "Country": m["country"], "Buffer": "5,000m Polygon"}
             for code, m in HUB_AIRPORTS.items()
         ]
         st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
 
-    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Live Geofenced Takeoff & Landing Events (`fact_airport_event`)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Validated Airport Events (trajectory-based event model pending)</div>", unsafe_allow_html=True)
     st.dataframe(
         events_df[[
             "event_id", "airport_name", "event_type", "callsign", "distance_km", "vertical_rate_ms", "altitude_m"
@@ -419,7 +419,7 @@ with tab_airports:
 
 # --- Tab 4: Route Performance Analytics ---
 with tab_routes:
-    st.markdown(f"<div class='kpi-title'>Route Aggregations (`curated_flights.fact_route_agg`)</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kpi-title'>Validated Route Aggregations (curated route mart pending integration)</div>", unsafe_allow_html=True)
     if not routes_df.empty:
         col_r1, col_r2 = st.columns([2.5, 1.5])
         with col_r1:
@@ -441,7 +441,7 @@ with tab_routes:
             )
             st.plotly_chart(fig_pie, use_container_width=True)
 
-# --- Tab 5: GCP Architecture & Verification ---
+# --- Tab 5: Local Architecture & Validation ---
 with tab_arch:
     st.markdown(
         f"""
