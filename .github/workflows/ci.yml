@@ -89,7 +89,7 @@ jobs:
           trap cleanup EXIT
           SPARK_READY=false
           for attempt in $(seq 1 90); do
-            if grep -q "Writing validated pings" /tmp/airlytics-spark.log; then
+            if grep -q "AIRLYTICS_STREAMS_STARTED" /tmp/airlytics-spark.log; then
               SPARK_READY=true
               break
             fi
