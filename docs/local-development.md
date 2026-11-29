@@ -55,11 +55,16 @@ PYTHONPATH=. spark-submit \
   --kafka-bootstrap localhost:19092 \
   --topic raw-flight-pings \
   --starting-offsets earliest \
-  --output-path data/bronze/flight-legs \
-  --checkpoint-dir data/checkpoints/flight-legs
+  --raw-output-path data/bronze/flight-pings \
+  --raw-checkpoint-dir data/checkpoints/flight-pings \
+  --output-path data/silver/aircraft-sessions \
+  --checkpoint-dir data/checkpoints/aircraft-sessions
 ```
 
 ## dbt / DuckDB
+
+The Spark process writes two independent datasets: validated bronze pings and
+watermark-closed silver aircraft sessions. Each has its own checkpoint directory.
 
 Install the adapter and create the local profile:
 
@@ -69,7 +74,22 @@ mkdir -p ~/.dbt warehouse
 cp dbt_airlytics/profiles.yml.example ~/.dbt/profiles.yml
 ```
 
-Run `dbt debug --project-dir dbt_airlytics` before `dbt build --project-dir dbt_airlytics`. dbt models must point at the actual Parquet output schema and location; validate those paths against a real Spark run before treating marts as production-ready.
+Set the paths and build the local marts:
+
+```bash
+export RAW_PARQUET_PATH=data/bronze/flight-pings
+export SESSION_PARQUET_PATH=data/silver/aircraft-sessions
+export DUCKDB_PATH=warehouse/airlytics.duckdb
+dbt debug --project-dir dbt_airlytics
+dbt build --project-dir dbt_airlytics
+```
+
+The dashboard reads `main_marts.fact_flight_leg` and
+`main_marts.fact_route_agg` from this DuckDB file. Override
+`DBT_MART_SCHEMA` if your dbt schema naming differs. Route aggregations are
+daily aircraft activity by callsign/country, not origin-destination routes.
+Airport-event output intentionally remains empty until trajectory evidence
+supports a takeoff/landing classifier.
 
 ## Shutdown and cleanup
 
