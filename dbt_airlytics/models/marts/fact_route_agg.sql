@@ -1,33 +1,15 @@
-{{
-    config(
-        materialized='table',
-        partition_by={
-            "field": "operating_date",
-            "data_type": "date"
-        },
-        cluster_by=['callsign']
-    )
-}}
+{{ config(materialized='table') }}
 
-WITH legs AS (
-    SELECT * FROM {{ ref('fact_flight_leg') }}
-)
-
+-- ADS-B positions do not contain scheduled origin/destination airport IDs.
+-- Report aircraft activity by day and callsign instead of inventing routes.
 SELECT
-    DATE(session_start) AS operating_date,
-    EXTRACT(HOUR FROM session_start) AS departure_hour,
-    callsign,
+    CAST(session_start AS DATE) AS operating_date,
+    COALESCE(callsign, 'UNKNOWN') AS callsign,
     origin_country,
-    COUNT(flight_leg_id) AS total_flights,
-    ROUND(AVG(duration_minutes), 1) AS avg_duration_minutes,
-    ROUND(MIN(duration_minutes), 1) AS min_duration_minutes,
-    ROUND(MAX(duration_minutes), 1) AS max_duration_minutes,
+    COUNT(*) AS session_count,
+    ROUND(AVG(duration_minutes), 1) AS avg_session_minutes,
     ROUND(AVG(avg_velocity_ms), 1) AS avg_speed_mps,
-    ROUND(MAX(max_altitude_m), 0) AS max_flight_altitude_m
-FROM legs
-GROUP BY
-    operating_date,
-    departure_hour,
-    callsign,
-    origin_country
-
+    MAX(max_altitude_m) AS max_altitude_m,
+    SUM(ping_count) AS observed_ping_count
+FROM {{ ref('fact_flight_leg') }}
+GROUP BY operating_date, callsign, origin_country
