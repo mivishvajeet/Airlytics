@@ -243,7 +243,7 @@ with kpi5:
     st.markdown(
         f"""
         <div class="air-card">
-            <div class="kpi-title">Confirmed Airport Events</div>
+            <div class="kpi-title">Airport Events (disabled)</div>
             <div class="kpi-value">{len(events_df):,}</div>
             <div class="kpi-badge">Not inferred</div>
         </div>
@@ -337,7 +337,7 @@ with tab_legs:
             legs_df,
             x="duration_minutes",
             nbins=15,
-            title="Flight Duration Distribution (Minutes)",
+            title="Closed Session Duration (Minutes)",
             color_discrete_sequence=[accent_blue],
         )
         fig_hist.update_layout(
@@ -367,15 +367,18 @@ with tab_legs:
         )
         st.plotly_chart(fig_scatter, use_container_width=True)
 
-    st.dataframe(
-        legs_df[[
-            "flight_leg_id", "icao24", "callsign", "origin_country",
-            "session_start", "session_end", "duration_minutes",
-            "max_altitude_m", "avg_velocity_ms", "pings_count"
-        ]],
-        use_container_width=True,
-        hide_index=True,
-    )
+    if legs_df.empty:
+        st.info("No curated sessions are available yet. Start Kafka and Spark, wait for the 15-minute inactivity watermark to close sessions, then run dbt build.")
+    else:
+        st.dataframe(
+            legs_df[[
+                "flight_leg_id", "icao24", "callsign", "origin_country",
+                "session_start", "session_end", "duration_minutes",
+                "max_altitude_m", "avg_velocity_ms", "pings_count"
+            ]],
+            use_container_width=True,
+            hide_index=True,
+        )
 
 # --- Tab 3: Airport Reference Hubs ---
 with tab_airports:
