@@ -13,7 +13,7 @@ SELECT
     CAST(ping_count AS BIGINT) AS ping_count,
     CAST(max_altitude_m AS DOUBLE) AS max_altitude_m,
     CAST(avg_velocity_ms AS DOUBLE) AS avg_velocity_ms
-FROM read_parquet('{{ env_var("SESSION_PARQUET_PATH", "data/silver/aircraft-sessions") }}/**/*.parquet', union_by_name=true)
+FROM read_parquet('{{ env_var("SESSION_PARQUET_PATH", "data/silver/aircraft-sessions") }}/*.parquet', union_by_name=true)
 WHERE flight_leg_id IS NOT NULL
   AND session_start IS NOT NULL
   AND session_end IS NOT NULL
