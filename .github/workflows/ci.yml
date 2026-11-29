@@ -49,15 +49,18 @@ jobs:
       - name: Start local Kafka broker
         run: |
           docker compose up -d kafka
+          KAFKA_READY=false
           for attempt in $(seq 1 60); do
             if docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; then
-              echo "Kafka is ready"
-              exit 0
+              KAFKA_READY=true
+              break
             fi
             sleep 2
           done
-          docker compose logs kafka
-          exit 1
+          if [ "$KAFKA_READY" != "true" ]; then
+            docker compose logs kafka
+            exit 1
+          fi
           docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh \
             --bootstrap-server localhost:9092 \
             --create --if-not-exists --topic raw-flight-pings \
