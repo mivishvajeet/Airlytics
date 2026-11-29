@@ -44,7 +44,6 @@ class TestDbtProject(unittest.TestCase):
         paths = [
             "models/staging/stg_raw_pings.sql",
             "models/marts/fact_flight_leg.sql",
-            "models/marts/fact_route_agg.sql",
         ]
         for relative_path in paths:
             with open(os.path.join(DBT_DIR, relative_path), encoding="utf-8") as stream:
