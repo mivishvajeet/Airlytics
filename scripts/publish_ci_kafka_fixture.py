@@ -10,7 +10,7 @@ from kafka import KafkaProducer
 bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092")
 topic = os.getenv("KAFKA_TOPIC", "raw-flight-pings")
 now = datetime.now(timezone.utc)
-base = now - timedelta(minutes=60)
+base = now - timedelta(minutes=120)
 
 
 def ping(message_id, icao24, offset_minutes, latitude, longitude):
@@ -56,10 +56,16 @@ try:
         producer.send(topic, key=record["icao24"], value=record)
     producer.flush(timeout=30)
 
-    # Give Spark time to commit the first micro-batch. A later timestamp in a
-    # second batch advances the watermark and closes the first aircraft session.
+    # Advance event time in separate micro-batches. The session window ends
+    # 15 minutes after its last position, so the final marker must advance the
+    # watermark beyond that end before Spark can emit the closed session.
     time.sleep(8)
-    final_record = ping("ci-ping-4", "484163", 60, 52.3000, 4.7600)
+    middle_record = ping("ci-ping-4", "40001f", 60, 51.9000, 0.3000)
+    producer.send(topic, key=middle_record["icao24"], value=middle_record)
+    producer.flush(timeout=30)
+
+    time.sleep(8)
+    final_record = ping("ci-ping-5", "484163", 120, 52.3000, 4.7600)
     producer.send(topic, key=final_record["icao24"], value=final_record)
     producer.flush(timeout=30)
 finally:
