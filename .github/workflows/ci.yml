@@ -84,6 +84,14 @@ jobs:
           SPARK_PID=$!
           cleanup() {
             kill -INT "$SPARK_PID" 2>/dev/null || true
+            for attempt in $(seq 1 30); do
+              if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+                wait "$SPARK_PID" 2>/dev/null || true
+                return
+              fi
+              sleep 2
+            done
+            kill -TERM "$SPARK_PID" 2>/dev/null || true
             wait "$SPARK_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
