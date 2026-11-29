@@ -21,8 +21,10 @@ flowchart LR
   API["OpenSky Network API"] --> ING["Python poller / producer"]
   ING --> K["Apache Kafka (KRaft, Docker)"]
   K --> SP["PySpark Structured Streaming"]
-  SP -->|raw/bronze output| P["Local Parquet files"]
+  SP -->|bronze pings| P["data/bronze/flight-pings"]
+  SP -->|watermark-closed sessions| S["data/silver/aircraft-sessions"]
   P --> DBT["dbt Core + dbt-duckdb"]
+  S --> DBT
   DBT --> D["DuckDB analytical marts"]
   D --> UI["Streamlit dashboard"]
 ```
@@ -129,23 +131,27 @@ PYTHONPATH=. spark-submit \
   spark/streaming_pipeline.py \
   --kafka-bootstrap localhost:19092 \
   --topic raw-flight-pings \
-  --sink parquet \
-  --parquet-path data/bronze/flight-legs \
-  --checkpoint-dir data/checkpoints/flight-legs
+  --raw-output-path data/bronze/flight-pings \
+  --raw-checkpoint-dir data/checkpoints/flight-pings \
+  --output-path data/silver/aircraft-sessions \
+  --checkpoint-dir data/checkpoints/aircraft-sessions
 ```
 
 ### 6. Transform and explore
 
-After Spark has written Parquet files, configure dbt using the local profile example and run:
+After Spark has written Parquet files, configure and build the local dbt marts:
 
 ```bash
-mkdir -p warehouse
+mkdir -p warehouse ~/.dbt
 cp dbt_airlytics/profiles.yml.example ~/.dbt/profiles.yml
+export RAW_PARQUET_PATH=data/bronze/flight-pings
+export SESSION_PARQUET_PATH=data/silver/aircraft-sessions
+export DUCKDB_PATH=warehouse/airlytics.duckdb
 dbt debug --project-dir dbt_airlytics
+dbt build --project-dir dbt_airlytics
 ```
 
-**dbt migration is not complete yet.** Existing SQL models still contain BigQuery-specific syntax and source declarations. Do not run `dbt build` against the DuckDB profile until those models and their source definitions have been ported and tested. This is an explicit remaining task, not a working feature.
-```
+The dbt staging model reads bronze pings, while the flight-session mart reads Spark's watermark-closed silver sessions. dbt does not attempt to rebuild streaming sessions from a finite snapshot. The activity mart reports sessions by date and callsign; it deliberately does not claim airport-to-airport routes.
 
 Run the dashboard:
 
@@ -153,7 +159,7 @@ Run the dashboard:
 streamlit run dashboard/app.py
 ```
 
-The dashboard's current data-provider implementation is still being migrated from its earlier prototype. Treat it as a UI prototype until the DuckDB-backed provider is completed; do not interpret synthetic fallback data as live pipeline output.
+The dashboard continues to show the current OpenSky snapshot on the map and reads completed sessions / daily activity from the local DuckDB marts. Run `dbt build` after Spark has produced Parquet files to refresh those curated tables. Airport takeoff / landing events remain withheld until a trajectory-based classifier is validated.
 
 ## Local commands
 
