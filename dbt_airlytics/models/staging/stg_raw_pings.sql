@@ -3,7 +3,7 @@
 -- Spark writes one Parquet file set per micro-batch. DuckDB reads the complete
 -- bronze dataset directly; no BigQuery external source is required.
 WITH source AS (
-    SELECT * FROM read_parquet('{{ env_var("RAW_PARQUET_PATH", "data/bronze/flight-pings") }}/**/*.parquet', union_by_name=true)
+    SELECT * FROM read_parquet('{{ env_var("RAW_PARQUET_PATH", "data/bronze/flight-pings") }}/*.parquet', union_by_name=true)
 ),
 cleaned AS (
     SELECT
