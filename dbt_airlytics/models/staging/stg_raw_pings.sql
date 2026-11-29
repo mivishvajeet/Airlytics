@@ -1,46 +1,42 @@
-{{
-    config(
-        materialized='view'
-    )
-}}
+{{ config(materialized='view') }}
 
+-- Spark writes one Parquet file set per micro-batch. DuckDB reads the complete
+-- bronze dataset directly; no BigQuery external source is required.
 WITH source AS (
-    SELECT * FROM {{ source('raw_flights', 'raw_pings') }}
+    SELECT * FROM read_parquet('{{ env_var("RAW_PARQUET_PATH", "data/bronze/flight-pings") }}/**/*.parquet', union_by_name=true)
 ),
-
-deduplicated AS (
+cleaned AS (
     SELECT
         message_id,
         CAST(ingest_timestamp AS TIMESTAMP) AS ingest_timestamp,
         CAST(event_timestamp AS TIMESTAMP) AS event_timestamp,
-        CAST(event_time_epoch AS INT64) AS event_time_epoch,
+        CAST(event_time_epoch AS BIGINT) AS event_time_epoch,
         LOWER(TRIM(icao24)) AS icao24,
         NULLIF(UPPER(TRIM(callsign)), '') AS callsign,
         NULLIF(TRIM(origin_country), '') AS origin_country,
-        CAST(longitude AS FLOAT64) AS longitude,
-        CAST(latitude AS FLOAT64) AS latitude,
-        CAST(baro_altitude AS FLOAT64) AS altitude_baro_m,
-        COALESCE(on_ground, FALSE) AS on_ground,
-        CAST(velocity AS FLOAT64) AS velocity_ms,
-        CAST(true_track AS FLOAT64) AS heading_deg,
-        CAST(vertical_rate AS FLOAT64) AS vertical_rate_ms,
-        CAST(geo_altitude AS FLOAT64) AS altitude_geom_m,
+        CAST(longitude AS DOUBLE) AS longitude,
+        CAST(latitude AS DOUBLE) AS latitude,
+        CAST(baro_altitude AS DOUBLE) AS altitude_baro_m,
+        COALESCE(on_ground, false) AS on_ground,
+        CAST(velocity AS DOUBLE) AS velocity_ms,
+        CAST(true_track AS DOUBLE) AS heading_deg,
+        CAST(vertical_rate AS DOUBLE) AS vertical_rate_ms,
+        CAST(geo_altitude AS DOUBLE) AS altitude_geom_m,
         squawk,
-        COALESCE(spi, FALSE) AS spi,
-        position_source,
-        ST_GEOGPOINT(CAST(longitude AS FLOAT64), CAST(latitude AS FLOAT64)) AS ping_point
+        COALESCE(spi, false) AS spi,
+        position_source
     FROM source
-    WHERE
-        latitude IS NOT NULL
-        AND longitude IS NOT NULL
-        AND latitude BETWEEN -90.0 AND 90.0
-        AND longitude BETWEEN -180.0 AND 180.0
-        AND icao24 IS NOT NULL
-    QUALIFY ROW_NUMBER() OVER (
-        PARTITION BY icao24, event_timestamp 
-        ORDER BY ingest_timestamp DESC
-    ) = 1
+    WHERE icao24 IS NOT NULL
+      AND event_timestamp IS NOT NULL
+      AND latitude BETWEEN -90 AND 90
+      AND longitude BETWEEN -180 AND 180
 )
-
-SELECT * FROM deduplicated
-
+SELECT * EXCLUDE (row_num)
+FROM (
+    SELECT *, ROW_NUMBER() OVER (
+        PARTITION BY icao24, event_timestamp, latitude, longitude
+        ORDER BY ingest_timestamp DESC
+    ) AS row_num
+    FROM cleaned
+)
+WHERE row_num = 1
