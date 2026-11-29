@@ -256,7 +256,7 @@ with kpi5:
 # -----------------------------------------------------------------------------
 tab_map, tab_legs, tab_airports, tab_routes, tab_arch = st.tabs([
     "🗺️ Live Airspace Radar",
-    "🛫 Sessionized Flight Legs",
+    "🛫 Curated Aircraft Sessions",
     "🏢 Airport Reference Hubs",
     "📈 Aircraft Activity",
     "⚙️ Local Data Architecture",
@@ -324,10 +324,10 @@ with tab_map:
         hide_index=True,
     )
 
-# --- Tab 2: Sessionized Flight Legs ---
+# --- Tab 2: Curated Aircraft Sessions ---
 with tab_legs:
     st.markdown(
-        f"<div class='kpi-title'>PySpark Session Windows (validated sessions pending dashboard integration)</div>",
+        f"<div class='kpi-title'>Closed sessions from DuckDB / dbt (`fact_flight_leg`)</div>",
         unsafe_allow_html=True,
     )
     col_l1, col_l2 = st.columns([1.5, 2.5])
@@ -369,54 +369,28 @@ with tab_legs:
 
     st.dataframe(
         legs_df[[
-            "flight_leg_id", "callsign", "origin_airport_name", "destination_airport_name", "duration_minutes", "max_altitude_m", "avg_velocity_ms", "status"
+            "flight_leg_id", "icao24", "callsign", "origin_country",
+            "session_start", "session_end", "duration_minutes",
+            "max_altitude_m", "avg_velocity_ms", "pings_count"
         ]],
         use_container_width=True,
         hide_index=True,
     )
 
-# --- Tab 3: Airport Congestion & Geofencing ---
+# --- Tab 3: Airport Reference Hubs ---
 with tab_airports:
-    col_a1, col_a2 = st.columns([2, 2])
-
-    with col_a1:
-        hub_counts = events_df.groupby(["airport_icao", "event_type"]).size().reset_index(name="event_count")
-        fig_bar = px.bar(
-            hub_counts,
-            x="airport_icao",
-            y="event_count",
-            color="event_type",
-            barmode="group",
-            title="Takeoffs vs Landings by European Hub",
-            color_discrete_map={"TAKEOFF": "#22c55e", "LANDING": "#3b82f6"},
-        )
-        fig_bar.update_layout(
-            paper_bgcolor=card_bg,
-            plot_bgcolor=card_bg,
-            font={"color": text_color},
-            margin={"l": 20, "r": 20, "t": 40, "b": 20},
-            height=320,
-        )
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with col_a2:
-        st.markdown(f"<div class='kpi-title' style='margin-bottom:0.75rem;'>Configured Hub Reference Points (not geofences)</div>", unsafe_allow_html=True)
-        hubs_summary = [
-            {"ICAO": code, "Name": m["name"], "Country": m["country"], "Buffer": "5,000m Polygon"}
-            for code, m in HUB_AIRPORTS.items()
-        ]
-        st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
-
-    st.markdown(f"<div class='kpi-title' style='margin-top:1rem;'>Airport events are withheld until a trajectory-based classifier is validated.</div>", unsafe_allow_html=True)
-    st.dataframe(
-        events_df[[
-            "event_id", "airport_name", "event_type", "callsign", "distance_km", "vertical_rate_ms", "altitude_m"
-        ]],
-        use_container_width=True,
-        hide_index=True,
+    st.info(
+        "Airport reference points are shown for geographic context only. "
+        "Airlytics does not currently infer takeoffs, landings, or airport congestion "
+        "from isolated ADS-B positions."
     )
+    hubs_summary = [
+        {"ICAO": code, "Name": meta["name"], "Country": meta["country"], "Purpose": "Reference only"}
+        for code, meta in HUB_AIRPORTS.items()
+    ]
+    st.dataframe(pd.DataFrame(hubs_summary), use_container_width=True, hide_index=True)
 
-# --- Tab 4: Route Performance Analytics ---
+# --- Tab 4: Daily Aircraft Activity ---
 with tab_routes:
     st.markdown(f"<div class='kpi-title'>Daily aircraft activity from the DuckDB / dbt mart (not airport-to-airport routes)</div>", unsafe_allow_html=True)
     if not routes_df.empty:
