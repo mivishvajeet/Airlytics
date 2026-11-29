@@ -87,7 +87,23 @@ jobs:
             wait "$SPARK_PID" 2>/dev/null || true
           }
           trap cleanup EXIT
-          sleep 25
+          SPARK_READY=false
+          for attempt in $(seq 1 90); do
+            if grep -q "Writing validated pings" /tmp/airlytics-spark.log; then
+              SPARK_READY=true
+              break
+            fi
+            if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+              cat /tmp/airlytics-spark.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "$SPARK_READY" != "true" ]]; then
+            cat /tmp/airlytics-spark.log
+            echo "Spark did not finish starting its streaming queries."
+            exit 1
+          fi
           python scripts/publish_ci_kafka_fixture.py
           RAW_FILE=""
           SESSION_FILE=""
@@ -96,6 +112,10 @@ jobs:
             SESSION_FILE="$(find data/silver/aircraft-sessions -type f -name '*.parquet' -print -quit)"
             if [[ -n "$RAW_FILE" && -n "$SESSION_FILE" ]]; then
               break
+            fi
+            if ! kill -0 "$SPARK_PID" 2>/dev/null; then
+              cat /tmp/airlytics-spark.log
+              exit 1
             fi
             sleep 2
           done
