@@ -201,6 +201,8 @@ Airlytics/
 
 ## Project status
 
-This branch establishes the free local-first architecture and removes automatic cloud deployment. Remaining migration work includes completing the DuckDB-backed dashboard provider, validating the end-to-end Kafka → Spark → Parquet → dbt flow, and retiring obsolete cloud-specific code after tests pass.
+The active local path is implemented: Kafka → PySpark Structured Streaming → bronze / silver Parquet → dbt Core + DuckDB → Streamlit curated sessions and daily aircraft activity. GitHub Actions exercises this path with deterministic Kafka fixture messages, including watermark closure of a session and a dashboard read-back check.
+
+The automated integration uses controlled fixture data; a manual run against the live OpenSky API is still needed to validate source availability, request pacing, and sustained operation on a developer machine. Airport takeoff / landing inference and airport-to-airport route reconstruction are intentionally not claimed. Legacy GCP Terraform, Dataflow, and Dataform assets remain historical references and are not part of the active runtime.
 
 See [the local runbook](docs/local-development.md) and [architecture decisions](DECISIONS.md).
