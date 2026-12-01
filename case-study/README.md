@@ -24,6 +24,11 @@ python scripts/export_case_study_data.py
 
 The export reads DuckDB/dbt fact_route_agg using DUCKDB_PATH and DBT_MART_SCHEMA. It writes case-study/generated/activity.json. The page reads that file and plots daily completed-session counts. If the database, mart or rows are unavailable, it shows an explicit empty state rather than invented values.
 
+## Case-study documents
+
+- [Interactive engineering case study](index.html) — visual, browser-based presentation.
+- [Technical deep dive](technical-deep-dive.md) — researched written report covering architecture, source semantics, design decisions, reliability, validation, limitations and roadmap.
+
 ## What's included
 
 - Interactive architecture explorer
