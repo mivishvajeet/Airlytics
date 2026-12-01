@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#292641"/>
+      <stop offset="1" stop-color="#19182F"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="740" y1="550" x2="1540" y2="100" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A99AE0" stop-opacity="0"/>
+      <stop offset=".65" stop-color="#B9ABED" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#B9ABED" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#A99AE0" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#A99AE0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 0H0V72" stroke="#C7B9FF" stroke-opacity=".055"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="700" fill="url(#bg)"/>
+  <rect width="1600" height="700" fill="url(#grid)"/>
+  <g stroke="#B9ABED" stroke-opacity=".075" stroke-width="1">
+    <path d="M760 740C700 570 810 430 940 350S1130 220 1090 -30"/>
+    <path d="M850 740C790 570 900 430 1030 350S1220 220 1180 -30"/>
+    <path d="M940 740C880 570 990 430 1120 350S1310 220 1270 -30"/>
+    <path d="M1030 740C970 570 1080 430 1210 350S1400 220 1360 -30"/>
+    <path d="M1120 740C1060 570 1170 430 1300 350S1490 220 1450 -30"/>
+  </g>
+  <path d="M740 550C880 500 930 400 1050 390S1240 330 1330 210S1460 150 1540 100"
+        stroke="url(#trail)" stroke-width="1.7" stroke-dasharray="4 9"/>
+  <circle cx="1330" cy="210" r="65" fill="url(#halo)"/>
+  <circle cx="1330" cy="210" r="13" stroke="#C7B9FF" stroke-opacity=".35"/>
+  <circle cx="1330" cy="210" r="3.5" fill="#C7B9FF"/>
+  <circle cx="740" cy="550" r="2" fill="#A99AE0" opacity=".5"/>
+  <circle cx="1050" cy="390" r="2" fill="#A99AE0" opacity=".5"/>
+  <circle cx="1540" cy="100" r="2" fill="#A99AE0" opacity=".5"/>
+</svg>
