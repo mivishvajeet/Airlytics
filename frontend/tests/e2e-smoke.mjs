@@ -146,18 +146,25 @@ try {
   assert.match(bodyText, /heartbeat/i, "Pipeline Monitor missing live Spark heartbeat");
   console.log("PASS live Pipeline Monitor assertions");
 
-  // Mobile responsive overflow check (390x844)
+  // Mobile responsive overflow check (390x844) across all routes
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
-  await waitForOverviewReady();
-  const mobileOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
-  );
-  assert.equal(mobileOverflow, false, "Horizontal overflow detected on mobile /");
-  if (SHOT_DIR) {
-    await page.screenshot({ path: path.join(SHOT_DIR, "08-overview-mobile.png"), fullPage: true });
+  for (const route of ROUTES) {
+    await page.goto(`${BASE_URL}${route.path}`, { waitUntil: "domcontentloaded" });
+    if (route.path === "/") {
+      await waitForOverviewReady();
+    } else {
+      await page.getByRole("heading", { name: route.heading, level: 1 }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(1200);
+    }
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2,
+    );
+    assert.equal(mobileOverflow, false, `Horizontal overflow detected on mobile ${route.path}`);
+    if (SHOT_DIR && route.path === "/") {
+      await page.screenshot({ path: path.join(SHOT_DIR, "08-overview-mobile.png"), fullPage: true });
+    }
+    console.log(`PASS mobile ${route.path}`);
   }
-  console.log("PASS mobile responsive check (390x844)");
 
   assert.deepEqual(failedRequests, [], `Failed local HTTP requests: ${failedRequests.join(", ")}`);
   assert.deepEqual(consoleErrors, [], `Browser console errors: ${consoleErrors.join(" | ")}`);

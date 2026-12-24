@@ -154,11 +154,13 @@ export function OverviewPage() {
 
   const activityOption = useMemo<EChartsOption>(() => {
     const rows = overview?.activity_series ?? [];
+    const singlePoint = rows.length === 1;
     return {
       animationDuration: 320,
       grid: { top: 18, right: 16, bottom: 28, left: 40 },
       tooltip: {
         trigger: "axis",
+        axisPointer: { type: singlePoint ? "shadow" : "line" },
         backgroundColor: palette.surface,
         borderColor: palette.border,
         textStyle: { color: palette.ink, fontFamily: "IBM Plex Mono, monospace", fontSize: 11 },
@@ -176,16 +178,24 @@ export function OverviewPage() {
         axisLabel: { color: palette.muted, fontSize: 10.5, fontFamily: "IBM Plex Mono, monospace" },
       },
       series: [
-        {
-          name: "Closed sessions",
-          type: "line",
-          smooth: false,
-          symbol: "circle",
-          symbolSize: 6,
-          data: rows.map((r) => r.session_count),
-          lineStyle: { color: palette.blue, width: 2 },
-          itemStyle: { color: palette.blue },
-        },
+        singlePoint
+          ? {
+              name: "Closed sessions",
+              type: "bar",
+              barMaxWidth: 36,
+              data: rows.map((r) => r.session_count),
+              itemStyle: { color: palette.blue, borderRadius: [2, 2, 0, 0] },
+            }
+          : {
+              name: "Closed sessions",
+              type: "line",
+              smooth: false,
+              symbol: "circle",
+              symbolSize: 6,
+              data: rows.map((r) => r.session_count),
+              lineStyle: { color: palette.blue, width: 2 },
+              itemStyle: { color: palette.blue },
+            },
       ],
     };
   }, [overview?.activity_series, palette]);

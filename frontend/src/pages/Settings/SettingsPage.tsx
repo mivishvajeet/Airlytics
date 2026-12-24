@@ -32,7 +32,7 @@ export function SettingsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="editorial-label">Infrastructure / Settings</span>
           <Badge tone="healthy" dot>
-            Implemented · Sprint 1
+            Local Preferences
           </Badge>
         </div>
         <h1 className="mt-2 text-[24px] font-semibold tracking-[-0.025em]">
