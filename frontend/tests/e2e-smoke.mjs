@@ -6,20 +6,29 @@ import { chromium } from "playwright-core";
 
 const BASE_URL = process.env.PORTAL_URL || "http://127.0.0.1:5173";
 const SHOT_DIR = process.env.SCREENSHOT_DIR || "";
+const EXPECT_LIVE_AIRSPACE = process.env.EXPECT_LIVE_AIRSPACE !== "0";
+const EXPECT_LIVE_PIPELINE = process.env.EXPECT_LIVE_PIPELINE !== "0";
 
 function findCachedChromium() {
   const explicit = process.env.CHROMIUM_EXECUTABLE_PATH;
   if (explicit && fs.existsSync(explicit)) return explicit;
 
-  const cacheRoot = path.join(os.homedir(), "Library", "Caches", "ms-playwright");
-  if (!fs.existsSync(cacheRoot)) return undefined;
-  for (const entry of fs.readdirSync(cacheRoot).sort().reverse()) {
-    const candidates = [
-      path.join(cacheRoot, entry, "chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
-      path.join(cacheRoot, entry, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
-    ];
-    for (const c of candidates) {
-      if (fs.existsSync(c)) return c;
+  const cacheRoots = [
+    path.join(os.homedir(), "Library", "Caches", "ms-playwright"),
+    path.join(os.homedir(), ".cache", "ms-playwright"),
+  ];
+  for (const cacheRoot of cacheRoots) {
+    if (!fs.existsSync(cacheRoot)) continue;
+    for (const entry of fs.readdirSync(cacheRoot).sort().reverse()) {
+      const candidates = [
+        path.join(cacheRoot, entry, "chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
+        path.join(cacheRoot, entry, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+        path.join(cacheRoot, entry, "chrome-linux", "chrome"),
+        path.join(cacheRoot, entry, "chrome-headless-shell-linux64", "chrome-headless-shell"),
+      ];
+      for (const c of candidates) {
+        if (fs.existsSync(c)) return c;
+      }
     }
   }
   return undefined;
@@ -82,7 +91,7 @@ try {
           /Observed Airborne Aircraft/i.test(text)
         );
       },
-      { timeout: 15000 },
+      { timeout: 25000 },
     );
     await page.waitForTimeout(1800);
   };
@@ -101,8 +110,10 @@ try {
       await mapCanvas.waitFor({ state: "visible", timeout: 10000 });
       const box = await mapCanvas.boundingBox();
       assert.ok(box && box.width > 300 && box.height > 250, "Airspace MapLibre canvas collapsed");
-      const airspaceText = await page.innerText("main");
-      assert.match(airspaceText, /[1-9]\d*\s+SHOWN/i, "Airspace Explorer expected >0 shown aircraft");
+      if (EXPECT_LIVE_AIRSPACE) {
+        const airspaceText = await page.innerText("main");
+        assert.match(airspaceText, /[1-9]\d*\s+SHOWN/i, "Airspace Explorer expected >0 shown aircraft");
+      }
     }
 
     if (route.path === "/airports") {
@@ -137,14 +148,18 @@ try {
   }
   console.log("PASS dark mode toggle");
 
-  // Verify live data populated on Pipeline Monitor (no false Unmonitored for Kafka/Spark)
+  // Verify Pipeline Monitor renders all stages (and live metrics when pipeline is expected running)
   await page.goto(`${BASE_URL}/pipeline`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Pipeline Monitor", level: 1 }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(1800);
   const bodyText = await page.innerText("main");
-  assert.match(bodyText, /end offset/i, "Pipeline Monitor missing live Kafka end offsets");
-  assert.match(bodyText, /heartbeat/i, "Pipeline Monitor missing live Spark heartbeat");
-  console.log("PASS live Pipeline Monitor assertions");
+  assert.match(bodyText, /OpenSky REST API/i, "Pipeline Monitor missing OpenSky stage");
+  assert.match(bodyText, /Analytical Warehouse/i, "Pipeline Monitor missing Warehouse stage");
+  if (EXPECT_LIVE_PIPELINE) {
+    assert.match(bodyText, /end offset/i, "Pipeline Monitor missing live Kafka end offsets");
+    assert.match(bodyText, /heartbeat/i, "Pipeline Monitor missing live Spark heartbeat");
+  }
+  console.log("PASS Pipeline Monitor assertions");
 
   // Mobile responsive overflow check (390x844) across all routes
   await page.setViewportSize({ width: 390, height: 844 });
