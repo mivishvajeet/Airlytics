@@ -1,4 +1,4 @@
-"""Main entrypoint for Airlytics OpenSky Ingestion Service on Cloud Run."""
+"""Main entrypoint for Airlytics local OpenSky Ingestion Service."""
 
 import logging
 import os
@@ -38,7 +38,7 @@ class IngestionRunner:
         self._setup_signals()
 
     def _setup_signals(self) -> None:
-        """Register signal handlers for SIGTERM (Cloud Run shutdown) and SIGINT."""
+        """Register signal handlers for SIGTERM and SIGINT graceful shutdown."""
         signal.signal(signal.SIGTERM, self._handle_shutdown)
         signal.signal(signal.SIGINT, self._handle_shutdown)
 

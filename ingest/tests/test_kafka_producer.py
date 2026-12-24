@@ -99,6 +99,22 @@ class TestKafkaPingPublisher(unittest.TestCase):
             value=bad_record,
         )
 
+    def test_failed_future_is_not_counted_as_delivered(self):
+        """Async send future failures must not be falsely acknowledged."""
+        mock_producer = MagicMock()
+        failed_future = MagicMock()
+        failed_future.get.side_effect = RuntimeError("broker unavailable")
+        mock_producer.send.return_value = failed_future
+        publisher = KafkaPingPublisher(self.config, producer_client=mock_producer)
+
+        self.assertEqual(publisher.publish_pings([self.sample_ping]), 0)
+        self.assertEqual(publisher.published_count, 0)
+
+        event = {"event_id": "event-fail", "event_type": "newly_observed", "icao24": "40001f"}
+        self.assertEqual(publisher.publish_snapshot_events([event]), 0)
+        self.assertEqual(publisher.publish_deadletter([{"raw": "bad"}]), 0)
+        self.assertEqual(publisher.deadletter_count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

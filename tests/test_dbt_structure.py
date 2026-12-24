@@ -53,6 +53,15 @@ class TestDbtProject(unittest.TestCase):
             self.assertNotIn("INT64", sql)
             self.assertNotIn("FLOAT64", sql)
 
+    def test_dbt_airports_seed_matches_reference_csv(self):
+        seed_path = os.path.join(DBT_DIR, "seeds", "airports.csv")
+        ref_path = os.path.join(ROOT_DIR, "reference", "airports.csv")
+        self.assertTrue(os.path.exists(seed_path))
+        with open(seed_path, encoding="utf-8") as s, open(ref_path, encoding="utf-8") as r:
+            self.assertEqual(s.read().strip(), r.read().strip())
+        with open(os.path.join(DBT_DIR, "models", "staging", "stg_airports.sql"), encoding="utf-8") as stg:
+            self.assertIn("ref('airports')", stg.read())
+
     def test_airport_events_are_not_fabricated(self):
         path = os.path.join(DBT_DIR, "models", "marts", "fact_airport_event.sql")
         with open(path, encoding="utf-8") as stream:

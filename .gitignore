@@ -55,6 +55,21 @@ package-lock.json
 !metadata.json
 !workflow_settings.yaml
 !dataform.json
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/tsconfig.app.json
+!frontend/tsconfig.node.json
+
+# Frontend build output
+frontend/dist/
+frontend/node_modules/
+*.tsbuildinfo
+
+# dbt build & log artifacts
+dbt_airlytics/target/
+dbt_airlytics/logs/
+dbt_airlytics/dbt_packages/
 
 # macOS
 .DS_Store

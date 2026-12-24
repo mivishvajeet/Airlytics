@@ -1,5 +1,13 @@
 # 06 — Known gaps and troubleshooting
 
+> **Status update (2026-12-24):** Several items below have since been resolved in source:
+> - Dashboard poller method (`poll_cycle()`), canonical field mapping, and no-silent-fallback behavior are fixed in `dashboard/data_provider.py` and `api/services/snapshot_service.py`.
+> - `dbt_airlytics/` is ported to DuckDB Parquet (`stg_raw_pings.sql`, `fact_flight_leg.sql`, `fact_route_agg.sql`) and reads `reference/airports.csv` via `dbt_airlytics/seeds/airports.csv`.
+> - `ingest/kafka_producer.py` now confirms async send futures before counting deliveries.
+> - Real TCP Kafka, SQLite outbox, and Spark heartbeat probes are wired into `api/services/warehouse_service.py`.
+> - Spark sessionization owns windowing; Bronze (`data/bronze/flight-pings`) and Silver (`data/silver/aircraft-sessions`) paths are separated.
+> - Remaining runtime gap: running a sustained live end-to-end soak test locally (requires Docker Desktop + Java 17 + dbt-duckdb).
+
 ## Status vocabulary
 
 - **Implemented in source**: code/configuration exists.
