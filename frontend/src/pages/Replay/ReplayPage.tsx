@@ -60,7 +60,9 @@ export function ReplayPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="editorial-label">Analytics / Historical Replay</span>
           <Badge tone={replay?.available ? "healthy" : "warning"} dot>
-            {replay?.available ? `${replay.total_records} Recorded Rows` : "No Bronze Parquet"}
+            {replay?.available
+              ? `${replay.total_records.toLocaleString()} Recorded Rows`
+              : "No Bronze Parquet"}
           </Badge>
         </div>
         <h1 className="mt-2 text-[24px] font-semibold tracking-[-0.025em]">
@@ -125,7 +127,8 @@ PYTHONPATH=. spark-submit \\
             <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
               <h2 className="text-[13px] font-semibold">Bronze Observation Window</h2>
               <span className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">
-                {replay.min_timestamp?.slice(0, 19)} → {replay.max_timestamp?.slice(0, 19)} UTC
+                {replay.min_timestamp?.slice(0, 19).replace("T", " ")} →{" "}
+                {replay.max_timestamp?.slice(0, 19).replace("T", " ")} UTC
               </span>
             </div>
             <div className="overflow-x-auto">

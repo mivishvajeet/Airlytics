@@ -262,7 +262,7 @@ export function AnalyticsPage() {
       tooltip: { trigger: "axis", backgroundColor: palette.surface, borderColor: palette.border, textStyle: { color: palette.ink, fontFamily: "IBM Plex Mono, monospace", fontSize: 11 } },
       xAxis: { type: "category", data: rows.map((r) => r.operating_date), axisLabel: { color: palette.muted, fontSize: 10 } },
       yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: palette.grid, type: "dashed" } }, axisLabel: { color: palette.muted, fontSize: 10 } },
-      series: [{ name: "Closed sessions", type: "bar", data: rows.map((r) => r.session_count), itemStyle: { color: palette.green, borderRadius: [2, 2, 0, 0] } }],
+      series: [{ name: "Closed sessions", type: "bar", barMaxWidth: 36, data: rows.map((r) => r.session_count), itemStyle: { color: palette.green, borderRadius: [2, 2, 0, 0] } }],
     };
   }, [data?.daily_activity, palette]);
 
@@ -284,9 +284,9 @@ export function AnalyticsPage() {
       animationDuration: 300,
       grid: { top: 20, right: 16, bottom: 28, left: 44 },
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: palette.surface, borderColor: palette.border, textStyle: { color: palette.ink, fontFamily: "IBM Plex Mono, monospace", fontSize: 11 } },
-      xAxis: { type: "category", data: rows.map((r) => r.label), axisLabel: { color: palette.muted, fontSize: 10 } },
+      xAxis: { type: "category", data: rows.map((r) => r.label), axisLabel: { interval: 0, color: palette.muted, fontSize: 9.5 } },
       yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: palette.grid, type: "dashed" } }, axisLabel: { color: palette.muted, fontSize: 10 } },
-      series: [{ name: "Sessions", type: "bar", data: rows.map((r) => r.count), itemStyle: { color: palette.cyan, borderRadius: [2, 2, 0, 0] } }],
+      series: [{ name: "Sessions", type: "bar", barMaxWidth: 32, data: rows.map((r) => r.count), itemStyle: { color: palette.cyan, borderRadius: [2, 2, 0, 0] } }],
     };
   }, [data?.session_duration_buckets, palette]);
 
