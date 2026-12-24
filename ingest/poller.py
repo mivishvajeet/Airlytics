@@ -118,21 +118,33 @@ class OpenSkyPoller:
 
                 if status_code == 429:
                     self._consecutive_rate_limits += 1
-                    sleep_time = (self.config.backoff_factor ** attempt) * 2.0 + random.uniform(0.5, 2.0)
-                    logger.warning(
-                        "OpenSky rate limit encountered (HTTP 429, attempt %d/%d). Cooling down for %.2fs...",
-                        attempt, self.config.max_retries, sleep_time,
-                    )
-                    time.sleep(sleep_time)
+                    if attempt < self.config.max_retries:
+                        sleep_time = (self.config.backoff_factor ** attempt) * 2.0 + random.uniform(0.5, 2.0)
+                        logger.warning(
+                            "OpenSky rate limit encountered (HTTP 429, attempt %d/%d). Cooling down for %.2fs...",
+                            attempt, self.config.max_retries, sleep_time,
+                        )
+                        time.sleep(sleep_time)
+                    else:
+                        logger.warning(
+                            "OpenSky rate limit encountered (HTTP 429, attempt %d/%d).",
+                            attempt, self.config.max_retries,
+                        )
                     continue
 
                 if 500 <= status_code < 600:
-                    sleep_time = (self.config.backoff_factor ** attempt) + random.uniform(0.1, 0.5)
-                    logger.warning(
-                        "OpenSky server error (HTTP %d, attempt %d/%d). Retrying in %.2fs...",
-                        status_code, attempt, self.config.max_retries, sleep_time,
-                    )
-                    time.sleep(sleep_time)
+                    if attempt < self.config.max_retries:
+                        sleep_time = (self.config.backoff_factor ** attempt) + random.uniform(0.1, 0.5)
+                        logger.warning(
+                            "OpenSky server error (HTTP %d, attempt %d/%d). Retrying in %.2fs...",
+                            status_code, attempt, self.config.max_retries, sleep_time,
+                        )
+                        time.sleep(sleep_time)
+                    else:
+                        logger.warning(
+                            "OpenSky server error (HTTP %d, attempt %d/%d).",
+                            status_code, attempt, self.config.max_retries,
+                        )
                     continue
 
                 logger.error("Unexpected OpenSky HTTP error %d", status_code)
@@ -140,12 +152,18 @@ class OpenSkyPoller:
 
             except Exception as err:  # pylint: disable=broad-except
                 latency_ms = (time.perf_counter() - t_start) * 1000.0
-                sleep_time = (self.config.backoff_factor ** attempt) + random.uniform(0.1, 0.5)
-                logger.warning(
-                    "Network error querying OpenSky (%s, attempt %d/%d). Retrying in %.2fs...",
-                    err, attempt, self.config.max_retries, sleep_time,
-                )
-                time.sleep(sleep_time)
+                if attempt < self.config.max_retries:
+                    sleep_time = (self.config.backoff_factor ** attempt) + random.uniform(0.1, 0.5)
+                    logger.warning(
+                        "Network error querying OpenSky (%s, attempt %d/%d). Retrying in %.2fs...",
+                        err, attempt, self.config.max_retries, sleep_time,
+                    )
+                    time.sleep(sleep_time)
+                else:
+                    logger.warning(
+                        "Network error querying OpenSky (%s, attempt %d/%d).",
+                        err, attempt, self.config.max_retries,
+                    )
 
         logger.error("Exceeded maximum retries (%d) polling OpenSky API.", self.config.max_retries)
         return 503, {}, 0.0

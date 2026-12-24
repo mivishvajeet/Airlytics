@@ -55,12 +55,14 @@ class SnapshotService:
 
         with self._lock:
             cached = self._cache.get(cache_key)
-            if (
-                cached is not None
-                and not force_refresh
-                and (now_mono - cached.fetched_at_mono) < self._settings.cache_ttl_seconds
-            ):
-                return cached
+            if cached is not None and not force_refresh:
+                ttl = (
+                    self._settings.cache_ttl_seconds
+                    if cached.status_code == 200
+                    else max(self._settings.cache_ttl_seconds, 45.0)
+                )
+                if (now_mono - cached.fetched_at_mono) < ttl:
+                    return cached
 
             state = self._fetch(target_bbox, now_mono)
             self._cache[cache_key] = state
@@ -76,7 +78,8 @@ class SnapshotService:
         lamin, lomin, lamax, lomax = bbox
         config = IngestionConfig(
             poll_interval_seconds=5.0,
-            max_retries=2,
+            max_retries=1,
+            request_timeout_seconds=8.0,
             bbox_lamin=lamin,
             bbox_lomin=lomin,
             bbox_lamax=lamax,

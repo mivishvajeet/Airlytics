@@ -126,6 +126,22 @@ class TestOpenSkyPoller(unittest.TestCase):
         self.assertEqual(mock_session.get.call_count, 2)
         mock_sleep.assert_called_once()
 
+    @patch("time.sleep")
+    def test_exhausted_rate_limit_does_not_sleep_after_final_attempt(self, mock_sleep):
+        """Poller must not sleep after its final failed attempt."""
+        mock_session = MagicMock()
+        resp_429 = MagicMock()
+        resp_429.status_code = 429
+        mock_session.get.return_value = resp_429
+
+        config = IngestionConfig(max_retries=2)
+        poller = OpenSkyPoller(config, session=mock_session)
+        result = poller.poll_cycle()
+
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(mock_session.get.call_count, 2)
+        mock_sleep.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
