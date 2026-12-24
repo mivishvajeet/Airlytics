@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   BarChart3,
+  BookOpen,
   Building2,
   Database,
   History,
@@ -17,8 +18,8 @@ export interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  section: "Overview" | "Analytics" | "Infrastructure";
-  sprint: string;
+  section: "Overview" | "Analytics" | "Infrastructure" | "Editorial";
+  index: string;
   description: string;
 }
 
@@ -26,6 +27,7 @@ export const NAV_SECTIONS: ReadonlyArray<NavItem["section"]> = [
   "Overview",
   "Analytics",
   "Infrastructure",
+  "Editorial",
 ];
 
 export const NAV_ITEMS: ReadonlyArray<NavItem> = [
@@ -35,7 +37,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/",
     icon: LayoutDashboard,
     section: "Overview",
-    sprint: "Sprint 2",
+    index: "01",
     description: "Operational airspace summary, core KPIs, map preview, and infrastructure posture.",
   },
   {
@@ -44,7 +46,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/airspace",
     icon: Radar,
     section: "Overview",
-    sprint: "Sprint 3",
+    index: "02",
     description: "MapLibre GL JS airspace explorer with viewport queries, filters, and aircraft drawer.",
   },
   {
@@ -53,7 +55,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/aircraft",
     icon: Plane,
     section: "Overview",
-    sprint: "Sprint 4",
+    index: "03",
     description: "Searchable, paginated aircraft registry backed by active snapshot observations.",
   },
   {
@@ -62,7 +64,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/airports",
     icon: Building2,
     section: "Overview",
-    sprint: "Sprint 4",
+    index: "04",
     description: "Verified airport reference data from reference/airports.csv without synthetic events.",
   },
   {
@@ -71,7 +73,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/analytics",
     icon: BarChart3,
     section: "Analytics",
-    sprint: "Sprint 4",
+    index: "05",
     description: "Apache ECharts visualizations for altitude, speed, origin countries, and session durations.",
   },
   {
@@ -80,7 +82,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/telemetry",
     icon: TerminalSquare,
     section: "Analytics",
-    sprint: "Sprint 4",
+    index: "06",
     description: "Canonical field inspection across OpenSky pings, Bronze Parquet, and Silver sessions.",
   },
   {
@@ -89,8 +91,8 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/replay",
     icon: History,
     section: "Analytics",
-    sprint: "Sprint 4",
-    description: "Foundation for replaying persisted Bronze Parquet observations when local data exists.",
+    index: "07",
+    description: "Scrub through persisted Bronze Parquet observations written by Kafka and PySpark.",
   },
   {
     id: "pipeline",
@@ -98,8 +100,8 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/pipeline",
     icon: Activity,
     section: "Infrastructure",
-    sprint: "Sprint 5",
-    description: "Honest runtime state across OpenSky, Python, Kafka, PySpark, Parquet, DuckDB, and dbt.",
+    index: "08",
+    description: "Live runtime posture across OpenSky, Python, Kafka, PySpark, Parquet, DuckDB, and dbt.",
   },
   {
     id: "sources",
@@ -107,7 +109,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/sources",
     icon: Database,
     section: "Infrastructure",
-    sprint: "Sprint 5",
+    index: "09",
     description: "Data provenance, retention paths, schema contracts, and source freshness.",
   },
   {
@@ -116,8 +118,17 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     path: "/settings",
     icon: Settings,
     section: "Infrastructure",
-    sprint: "Sprint 1",
+    index: "10",
     description: "Theme system, telemetry units, layout defaults, and editorial design specification.",
+  },
+  {
+    id: "case-study",
+    label: "Case Study",
+    path: "/case-study",
+    icon: BookOpen,
+    section: "Editorial",
+    index: "11",
+    description: "Interactive engineering monograph with live pipeline evidence, data contracts, and trade-offs.",
   },
 ];
 

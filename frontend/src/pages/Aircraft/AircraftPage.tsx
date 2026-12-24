@@ -196,7 +196,7 @@ export function AircraftPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b flex flex-wrap items-end justify-between gap-4 pb-5">
+      <section className="editorial-mast flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">Overview / Aircraft Explorer</span>

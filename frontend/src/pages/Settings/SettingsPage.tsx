@@ -3,15 +3,15 @@ import type { AltitudeUnit, SpeedUnit, ThemeMode } from "../../types/airlytics";
 import { Badge } from "../../components/shared/Badge";
 
 const COLOR_TOKENS = [
-  { name: "Canvas", varName: "--bg-canvas", hexLight: "#F6F5F1", hexDark: "#0C1015" },
-  { name: "Surface", varName: "--bg-surface", hexLight: "#FFFFFF", hexDark: "#131921" },
-  { name: "Ink Primary", varName: "--ink-primary", hexLight: "#141920", hexDark: "#EAEEF2" },
-  { name: "Ink Muted", varName: "--ink-muted", hexLight: "#5D6776", hexDark: "#8C98A7" },
-  { name: "Aviation Blue", varName: "--accent-blue", hexLight: "#1B4D89", hexDark: "#6AA3DC" },
-  { name: "Live Cyan", varName: "--telemetry-cyan", hexLight: "#0E7C94", hexDark: "#42B5CB" },
-  { name: "Healthy", varName: "--status-healthy", hexLight: "#16794B", hexDark: "#3CB37C" },
-  { name: "Warning", varName: "--status-warning", hexLight: "#A86209", hexDark: "#E0A143" },
-  { name: "Critical", varName: "--status-critical", hexLight: "#B42318", hexDark: "#E56C63" },
+  { name: "Canvas", varName: "--bg-canvas", hexLight: "#F5F4EF", hexDark: "#0B0F14" },
+  { name: "Surface", varName: "--bg-surface", hexLight: "#FFFFFF", hexDark: "#121820" },
+  { name: "Ink Primary", varName: "--ink-primary", hexLight: "#11171F", hexDark: "#EDF1F5" },
+  { name: "Ink Muted", varName: "--ink-muted", hexLight: "#5A6575", hexDark: "#8B98A8" },
+  { name: "Aviation Blue", varName: "--accent-blue", hexLight: "#18477F", hexDark: "#6BA4E0" },
+  { name: "Live Cyan", varName: "--telemetry-cyan", hexLight: "#0B7285", hexDark: "#42B5CB" },
+  { name: "Healthy", varName: "--status-healthy", hexLight: "#157347", hexDark: "#3FB980" },
+  { name: "Warning", varName: "--status-warning", hexLight: "#9E5C08", hexDark: "#E0A344" },
+  { name: "Critical", varName: "--status-critical", hexLight: "#AE2017", hexDark: "#E67067" },
 ];
 
 export function SettingsPage() {
@@ -28,7 +28,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="editorial-rule-b pb-5">
+      <section className="editorial-mast">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="editorial-label">Infrastructure / Settings</span>
           <Badge tone="healthy" dot>
@@ -46,7 +46,7 @@ export function SettingsPage() {
 
       {/* Live Preferences */}
       <section className="editorial-card">
-        <div className="editorial-rule-b px-5 py-3.5">
+        <div className="editorial-card-head px-5 py-3.5">
           <h2 className="text-[13.5px] font-semibold">Application Preferences</h2>
         </div>
 
@@ -163,7 +163,7 @@ export function SettingsPage() {
       {/* Token & Typography Specimen */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_1fr]">
         <section className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3.5">
             <h2 className="text-[13.5px] font-semibold">Color Tokens</h2>
             <span className="font-mono-data text-[10.5px] uppercase text-[var(--ink-muted)]">
               Active: {theme}
@@ -194,7 +194,7 @@ export function SettingsPage() {
         </section>
 
         <section className="editorial-card flex flex-col">
-          <div className="editorial-rule-b px-5 py-3.5">
+          <div className="editorial-card-head px-5 py-3.5">
             <h2 className="text-[13.5px] font-semibold">Typography Scale</h2>
           </div>
           <div className="space-y-4 p-5">

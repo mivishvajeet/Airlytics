@@ -50,7 +50,7 @@ export function DataSourcesPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b pb-5">
+      <section className="editorial-mast">
         <div className="flex flex-wrap items-center gap-2">
           <span className="editorial-label">Infrastructure / Data Sources</span>
           <Badge tone="blue">$0 Local-First</Badge>
@@ -66,7 +66,7 @@ export function DataSourcesPage() {
       </section>
 
       <section className="editorial-card overflow-hidden">
-        <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+        <div className="editorial-card-head flex items-center justify-between px-5 py-3">
           <h2 className="text-[13.5px] font-semibold">Active Runtime Sources</h2>
           <Badge tone={health?.warehouse_status === "healthy" ? "healthy" : "warning"}>
             {health?.warehouse_status === "healthy" ? "DuckDB Ready" : "Warehouse Pending"}
@@ -98,7 +98,7 @@ export function DataSourcesPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="editorial-card overflow-hidden">
-          <div className="editorial-rule-b px-5 py-3">
+          <div className="editorial-card-head px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Environment Configuration Contract</h2>
           </div>
           <ul className="divide-y divide-[var(--border-subtle)] text-[12.5px]">
@@ -117,7 +117,7 @@ export function DataSourcesPage() {
         </section>
 
         <section className="editorial-card overflow-hidden">
-          <div className="editorial-rule-b px-5 py-3">
+          <div className="editorial-card-head px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Legacy / Parallel Directories</h2>
           </div>
           <ul className="divide-y divide-[var(--border-subtle)] text-[12.5px]">

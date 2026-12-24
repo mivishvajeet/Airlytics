@@ -38,8 +38,8 @@ function SidebarContent({
               <div className="font-display text-[14.5px] font-bold tracking-[-0.025em] text-[var(--ink-primary)]">
                 Airlytics
               </div>
-              <div className="mt-1 font-mono-data text-[9.5px] tracking-[0.06em] uppercase text-[var(--ink-muted)]">
-                Airspace Intel
+              <div className="mt-1 font-mono-data text-[9px] tracking-[0.09em] uppercase text-[var(--ink-muted)]">
+                Aviation Monograph
               </div>
             </div>
           )}
@@ -124,9 +124,11 @@ function SidebarContent({
                           {({ isActive }) => (
                             <>
                               {isActive && (
-                                <span
+                                <motion.span
+                                  layoutId={isMobile ? "nav-active-mobile" : "nav-active-desktop"}
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                                   aria-hidden="true"
-                                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[var(--accent-blue)]"
+                                  className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[var(--accent-blue)]"
                                 />
                               )}
                               <Icon
@@ -138,7 +140,12 @@ function SidebarContent({
                                 strokeWidth={1.75}
                               />
                               {!collapsed && (
-                                <span className="truncate">{item.label}</span>
+                                <>
+                                  <span className="flex-1 truncate">{item.label}</span>
+                                  <span className="font-mono-data text-[9.5px] text-[var(--ink-tertiary)] group-hover:text-[var(--ink-muted)]">
+                                    {item.index}
+                                  </span>
+                                </>
                               )}
                             </>
                           )}
@@ -158,16 +165,16 @@ function SidebarContent({
         {!collapsed ? (
           <div className="space-y-1">
             <div className="flex items-center justify-between font-mono-data text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-              <span>v0.5</span>
-              <span>Local-First</span>
+              <span>v1.0</span>
+              <span>$0 Local-First</span>
             </div>
             <div className="font-mono-data text-[10px] text-[var(--ink-tertiary)]">
-              Local-first · OpenSky / DuckDB
+              OpenSky · Kafka · Spark · DuckDB
             </div>
           </div>
         ) : (
           <div className="text-center font-mono-data text-[9.5px] uppercase text-[var(--ink-muted)]">
-            0.5
+            1.0
           </div>
         )}
       </div>
@@ -186,7 +193,7 @@ export function Sidebar({
       {/* Desktop persistent rail */}
       <motion.aside
         initial={false}
-        animate={{ width: collapsed ? 64 : 244 }}
+        animate={{ width: collapsed ? 64 : 248 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         className="sticky top-0 hidden h-screen shrink-0 border-r border-[var(--border-subtle)] lg:block"
       >

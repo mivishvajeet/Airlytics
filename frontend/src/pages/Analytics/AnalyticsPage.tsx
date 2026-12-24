@@ -318,7 +318,7 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b flex flex-wrap items-end justify-between gap-4 pb-5">
+      <section className="editorial-mast flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">Analytics / Traffic Analytics</span>
@@ -386,7 +386,7 @@ export function AnalyticsPage() {
       {/* Active Snapshot Analytics */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Speed vs Altitude (Airborne Only)</h2>
             <Badge tone={snapLive ? "cyan" : "neutral"}>Snapshot</Badge>
           </div>
@@ -400,7 +400,7 @@ export function AnalyticsPage() {
         </article>
 
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Geographic Traffic Density Grid</h2>
             <Badge tone={snapLive ? "cyan" : "neutral"}>0.75° cells</Badge>
           </div>
@@ -414,7 +414,7 @@ export function AnalyticsPage() {
         </article>
 
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Altitude Distribution</h2>
             <Badge tone={snapLive ? "cyan" : "neutral"}>Snapshot</Badge>
           </div>
@@ -428,7 +428,7 @@ export function AnalyticsPage() {
         </article>
 
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Origin Country Distribution</h2>
             <Badge tone={snapLive ? "cyan" : "neutral"}>Top 12</Badge>
           </div>
@@ -445,7 +445,7 @@ export function AnalyticsPage() {
       {/* Warehouse-Backed Historical Analytics */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Daily Closed Sessions</h2>
             <Badge tone={hasSessions ? "healthy" : "warning"}>fact_route_agg</Badge>
           </div>
@@ -459,7 +459,7 @@ export function AnalyticsPage() {
         </article>
 
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Hourly Activity (UTC)</h2>
             <Badge tone={hasSessions ? "healthy" : "warning"}>fact_flight_leg</Badge>
           </div>
@@ -473,7 +473,7 @@ export function AnalyticsPage() {
         </article>
 
         <article className="editorial-card">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Session Duration Distribution</h2>
             <Badge tone={hasSessions ? "healthy" : "warning"}>fact_flight_leg</Badge>
           </div>

@@ -1,223 +1,301 @@
-# Airlytics ✈️
-### Free, local-first real-time flight telemetry and analytics
+<div align="center">
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-black.svg)](https://kafka.apache.org/)
-[![PySpark](https://img.shields.io/badge/PySpark-Structured%20Streaming-E25A1C.svg)](https://spark.apache.org/)
-[![dbt Core](https://img.shields.io/badge/dbt-Core-FF694B.svg)](https://www.getdbt.com/)
-[![DuckDB](https://img.shields.io/badge/DuckDB-local%20warehouse-FFF000.svg)](https://duckdb.org/)
-[![Docker](https://img.shields.io/badge/Docker-local%20services-2496ED.svg)](https://www.docker.com/)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
+  <img alt="Airlytics — Real-Time Flight Telemetry & Airspace Analytics" src="docs/assets/hero-light.svg" width="100%">
+</picture>
 
-Airlytics turns public ADS-B flight-position data from the [OpenSky Network](https://opensky-network.org/) into useful flight and airspace analytics. It is designed to run on a developer's computer using free, open-source software. **The project does not require a Google Cloud account, a paid API, a managed Kafka service, or a cloud deployment.**
+<br/>
 
-> **Cost rule: $0 project infrastructure.** Do not run Terraform against a cloud account, deploy cloud resources, or enable paid services for this project. OpenSky access is subject to its own fair-use limits and availability. GitHub-hosted Actions may have plan-specific usage limits; local checks are the default.
+[![CI](https://github.com/mivishvajeet/Airlytics/actions/workflows/ci.yml/badge.svg)](https://github.com/mivishvajeet/Airlytics/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-18477F?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Apache Kafka](https://img.shields.io/badge/Kafka-3.9%20KRaft-11171F?style=flat-square&logo=apachekafka&logoColor=white)](https://kafka.apache.org/)
+[![PySpark](https://img.shields.io/badge/PySpark-3.5%20Streaming-C2410C?style=flat-square&logo=apachespark&logoColor=white)](https://spark.apache.org/)
+[![DuckDB](https://img.shields.io/badge/DuckDB-OLAP-18477F?style=flat-square&logo=duckdb&logoColor=white)](https://duckdb.org/)
+[![dbt Core](https://img.shields.io/badge/dbt-Core-D9532F?style=flat-square&logo=dbt&logoColor=white)](https://www.getdbt.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-REST-0B7285?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React%2019-TypeScript%20+%20Vite-18477F?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![MapLibre](https://img.shields.io/badge/MapLibre-GL%20JS-0B7285?style=flat-square)](https://maplibre.org/)
+[![Cost](https://img.shields.io/badge/Infrastructure-%240%20Local--First-157347?style=flat-square)](#-cost--evidence-boundaries)
+
+**A $0 local-first streaming data platform turning public OpenSky ADS-B vectors into deduplicated Parquet archives, watermark-closed sessions, tested DuckDB/dbt marts, a WebGL airspace portal, and an interactive engineering case study.**
+
+[Interactive Tour](#-interactive-portal-tour) · [Architecture](#-architecture) · [Portal Gallery](#-portal-gallery) · [Live Evidence](#-verified-run-evidence) · [Quickstart](#-quickstart-0-local-first) · [API Reference](#-api-reference) · [Case Study](case-study/index.html)
+
+</div>
 
 ---
 
-## Architecture
+## 🎬 Interactive Portal Tour
+
+> Automated walkthrough recorded from the live local portal: **Overview (Light & Dark)** → **Live Airspace Explorer (456 live aircraft)** → **Aircraft Explorer** → **Airport Intelligence** → **Traffic Analytics** → **Historical Replay (65,783 Bronze rows)** → **Pipeline Monitor** → **Engineering Case Study (Light & Dark)**.
+
+<p align="center">
+  <img src="docs/assets/airlytics-tour.gif" alt="Airlytics interactive walkthrough across all portal pages, light and dark themes, and engineering case study" width="100%">
+</p>
+
+> [!NOTE]
+> Live snapshot captures (`overview-*`, `airspace-light.png`, `aircraft-light.png`, `analytics-light.png`) are authentic frames from the `2026-12-24 06:08–06:16 UTC` live OpenSky session before anonymous HTTP 429 quota limits kicked in. `case-study-*`, `airports-light.png`, `pipeline-light.png`, and `replay-light.png` were captured from the redesigned v1.0 portal backed by real local DuckDB, Parquet, Kafka, and Spark state. No synthetic flight positions are ever substituted.
+
+---
+
+## 🌗 Light & Dark Editorial Design System
+
+GitHub automatically displays the matching Airlytics theme below based on your viewer preference (`prefers-color-scheme`):
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
+    <img alt="Airlytics Airspace Operations Overview" src="docs/assets/overview-light.png" width="100%">
+  </picture>
+</p>
+
+- **Light system:** Warm archival paper canvas (`#F5F4EF`), white surfaces, deep ink (`#11171F`), aviation blue (`#18477F`), telemetry cyan (`#0B7285`), sharp `2–6px` radii, hairline rules.
+- **Dark system:** Dedicated slate-charcoal monograph (`#0B0F14` / `#121820`), Carto Dark Matter basemap, luminous cyan aircraft vectors (`#42B5CB`).
+- **Typography:** `Manrope` display headings, `Inter` body text, `IBM Plex Mono` tabular numerals everywhere.
+
+---
+
+## 🏗 Architecture
 
 ```mermaid
 flowchart LR
-  API["OpenSky Network API"] --> ING["Python poller / producer"]
-  ING --> K["Apache Kafka (KRaft, Docker)"]
-  K --> SP["PySpark Structured Streaming"]
-  SP -->|bronze pings| P["data/bronze/flight-pings"]
-  SP -->|watermark-closed sessions| S["data/silver/aircraft-sessions"]
-  P --> DBT["dbt Core + dbt-duckdb"]
-  S --> DBT
-  DBT --> D["DuckDB analytical marts"]
-  D --> API["FastAPI service (api/)"]
-  API --> WEB["React + MapLibre + ECharts portal (frontend/)"]
-  D --> UI["Legacy Streamlit dashboard (dashboard/)"]
+  OS["OpenSky REST API"] --> ING["Python Poller & SQLite Outbox"]
+  ING -->|raw-flight-pings| K["Apache Kafka 3.9 (KRaft)"]
+  ING -->|aircraft-observation-events| K
+  ING -->|deadletter-pings| K
+  K --> SP["PySpark 3.5 Structured Streaming"]
+  SP -->|deduplicated pings| BR["Bronze Parquet\ndata/bronze/flight-pings"]
+  SP -->|15m gap + 10m watermark| SI["Silver Parquet\ndata/silver/aircraft-sessions"]
+  BR --> DBT["dbt Core + dbt-duckdb"]
+  SI --> DBT
+  CSV["reference/airports.csv\n(15 hubs)"] --> DBT
+  DBT --> DB["DuckDB Warehouse\nwarehouse/airlytics.duckdb"]
+  OS -. TTL cache + fail-fast 429 .-> API["FastAPI Backend (api/)"]
+  DB --> API
+  BR --> API
+  API --> WEB["React 19 + MapLibre + ECharts\nWeb Portal & Case Study (frontend/)"]
+  DB --> ST["Legacy Streamlit UI\n(dashboard/)"]
 ```
 
-| Layer | Technology | Responsibility |
+| Layer | Component | Responsibility |
 |---|---|---|
-| Source | OpenSky REST API | Public flight state vectors |
-| Ingestion | Python | Polling, normalization, validation, event publishing |
-| Message broker | Apache Kafka (KRaft) | Durable local event buffer and replay |
-| Stream processing | PySpark Structured Streaming | Event-time handling, watermarks, deduplication and 15-minute sessions |
-| Data lake | Parquet on local disk | Low-cost, columnar raw/processed storage |
-| Warehouse | DuckDB | Local analytical database |
-| Transformations | dbt Core + dbt-duckdb | Staging, marts and data quality tests |
-| API | FastAPI + Pydantic | Typed REST API with OpenSky TTL cache, DuckDB reads & health probes |
-| Web Portal | React + TypeScript + MapLibre GL JS + ECharts | Primary Editorial Intelligence UI (`frontend/`) |
-| Legacy UI | Streamlit | Parallel prototype dashboard (`dashboard/`) |
-| Runtime | Docker Compose + local Python + Node | Reproducible local development |
+| **Source** | OpenSky Network REST API | Public ADS-B state vectors over HTTPS with conservative polling |
+| **Ingestion** | Python + SQLite outbox (`ingest/`) | Normalization, validation, 3-miss visibility diffing, confirmed Kafka ACKs |
+| **Broker** | Apache Kafka 3.9 KRaft (`docker-compose.yml`) | 3-partition local event buffer keyed by lowercase `icao24` + Kafka UI (`:8080`) |
+| **Streaming** | PySpark 3.5 (`spark/`) | Event-time deduplication, 10-min watermark, 15-min inactivity session windows, `10s` heartbeat |
+| **Lake** | Snappy Parquet (`data/bronze`, `data/silver`) | Immutable raw-valid pings + watermark-closed session outputs |
+| **Warehouse** | DuckDB + dbt Core (`dbt_airlytics/`) | `stg_raw_pings`, `airports` seed, `fact_flight_leg`, `fact_route_agg`, `dim_airport`, 14 data tests |
+| **API** | FastAPI + Pydantic (`api/`) | Typed REST API, `0.1°` bbox TTL cache, fail-fast HTTP 429 cooldown (`1.29s`), Kafka lag probes |
+| **Portal** | React 19 + TS + Vite + MapLibre + ECharts (`frontend/`) | 11 routes including Live Airspace, Historical Replay, Pipeline Monitor & **Case Study** |
+| **Monograph** | Standalone `case-study/index.html` | Self-contained HTML/SVG twin sharing v1.0 tokens, dark mode & DuckDB `activity.json` |
 
-No BigQuery, Cloud Storage, Dataproc, Dataflow, Pub/Sub, Cloud Run, Artifact Registry, or paid managed services are required.
+---
 
-## Aircraft snapshot comparison
+## 📸 Portal Gallery
 
-The Python ingestion service maintains a local SQLite state store at
-`data/state/aircraft_state.sqlite` and compares ICAO24 identifiers across
-successful OpenSky snapshots. The first successful snapshot establishes a
-baseline. Later snapshots can emit `newly_observed`, `reappeared`, and
-`no_longer_observed` events.
+| Live Airspace Explorer (`MapLibre GL JS`) | Traffic Analytics (`Apache ECharts`) |
+| :---: | :---: |
+| <img src="docs/assets/airspace-light.png" alt="Live Airspace Explorer showing 456 real aircraft plotted with headings" width="100%"> | <img src="docs/assets/analytics-light.png" alt="Traffic Analytics with speed-altitude scatter, density grid, and DuckDB charts" width="100%"> |
+| **456 live aircraft** with heading icons, airport circles, bbox query, filters & drawer | Airborne-only speed vs altitude, `0.75°` density cells & live DuckDB session charts |
 
-An aircraft is marked `no_longer_observed` only after it is absent from
-`SNAPSHOT_MISSING_THRESHOLD` consecutive successful snapshots (default: 3).
-HTTP failures and malformed API payloads do not advance this counter. Raw
-ICAO24 values are compared even when a state vector has missing coordinates;
-the existing position-ping validation and dead-letter behavior remain intact.
+| Airport Intelligence (`15 Verified Hubs`) | Pipeline Monitor (`Live Probes`) |
+| :---: | :---: |
+| <img src="docs/assets/airports-light.png" alt="Airport Intelligence map and table" width="100%"> | <img src="docs/assets/pipeline-light.png" alt="Pipeline Monitor showing honest OpenSky offline state and healthy local stages" width="100%"> |
+| Reference coordinates from CSV — zero inferred takeoffs or landings | Real Kafka end offsets, Spark heartbeat age, Parquet counts & honest `OFFLINE` status |
 
-Observation-state events are published separately to
-`KAFKA_SNAPSHOT_EVENTS_TOPIC` (default: `aircraft-observation-events`).
-They describe changes in what OpenSky observed, not confirmed physical
-geofence entry/exit or airport arrival/departure events.
+| Historical Replay (`65,783 Bronze Pings`) | Engineering Case Study (Integrated Monograph) |
+| :---: | :---: |
+| <img src="docs/assets/replay-light.png" alt="Historical Replay scrubbing 65,783 recorded Bronze rows" width="100%"> | <img src="docs/assets/case-study-light.png" alt="Integrated Engineering Case Study inside Airlytics portal" width="100%"> |
+| Scrub real persisted Parquet observations (`05:47:41 → 06:19:23 UTC`) | Interactive 7-stage contract inspector, layer tabs & live DuckDB evidence |
 
-Relevant settings:
+| Case Study — Dark Monograph | Mobile Responsive (`390×844`) |
+| :---: | :---: |
+| <img src="docs/assets/case-study-dark.png" alt="Case Study dark theme" width="100%"> | <img src="docs/assets/overview-mobile.png" alt="Airlytics mobile responsive view" width="260"> |
+| Dedicated slate-charcoal dark theme with full visual parity | Zero horizontal overflow verified by Playwright across **10/10 mobile routes** |
 
-- `SNAPSHOT_STATE_DB`: SQLite state database path.
-- `SNAPSHOT_MISSING_THRESHOLD`: consecutive successful snapshots required
-  before marking an aircraft no longer observed.
-- `KAFKA_SNAPSHOT_EVENTS_TOPIC`: dedicated Kafka topic for comparison events.
+---
 
-The SQLite state file is local runtime data and should be backed up if the
-comparison history must survive machine replacement. Do not commit it.
+## 📊 Verified Run Evidence
 
-## Quickstart
+Measured from the local end-to-end run on **`2026-12-24` (`05:47–06:19 UTC`)** and GitHub Actions CI run [`51526713285`](https://github.com/mivishvajeet/Airlytics/actions/runs/51526713285):
+
+| Metric | Observed Value | Source / Verification |
+|---|---|---|
+| Live OpenSky cycles completed | **`99` cycles** | Producer hit anonymous HTTP 429 quota at `06:19:44 UTC` |
+| Raw pings published to Kafka | **`75,693` pings** | `ingest/main.py` with confirmed Kafka send futures |
+| Deduplicated Bronze Parquet rows | **`65,783` rows** (`765` files) | **`13.1%` dedup ratio** (`1,134` distinct `icao24` aircraft) |
+| Watermark-closed Silver sessions | **`34` sessions** (`225` files) | 15-min inactivity gap + 10-min event-time watermark |
+| DuckDB `main_marts` rows | `fact_flight_leg`: `34` · `fact_route_agg`: `34` · `dim_airport`: `15` | `dbt build` (`assert_airspace_freshness` rightly alerts after 429 stop) |
+| Airport events (`fact_airport_event`) | **`0` rows** | Intentionally withheld until trajectory classifier is validated |
+| API fail-fast during HTTP 429 | **`1,288 ms`** (`analytics`: `52 ms`) | Fixed wasted final retry sleep + 45s cooldown (was `>10s` timeout) |
+| GitHub Actions CI (`main`) | **`success`** (`local-pipeline` + `api-and-frontend`) | Kafka → Spark → dbt + FastAPI tests + Vite build + Playwright E2E |
+
+---
+
+## 🚀 Quickstart ($0 Local-First)
+
+<details>
+<summary><b>Click to expand step-by-step local runbook (macOS / Linux)</b></summary>
 
 ### Prerequisites
-- Docker Desktop (or Docker Engine) and Docker Compose
-- Python 3.11+
-- Java 17+ (required by PySpark)
-- Git
+- Docker Desktop (or Engine + Compose)
+- Python `3.11+`
+- Node.js `20+`
+- Java `17` or `21` (required by PySpark)
 
-### 1. Clone and configure
-
+### 1. Clone, configure, and start Kafka
 ```bash
 git clone https://github.com/mivishvajeet/Airlytics.git
 cd Airlytics
 cp .env.example .env
+make up
 ```
+Kafka broker: `localhost:19092` · Kafka UI: http://localhost:8080
 
-### 2. Start the local broker
-
-```bash
-docker compose up -d kafka kafka-ui
-```
-
-Kafka UI: http://localhost:8080
-
-### 3. Install Python dependencies
-
+### 2. Install Python dependencies
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r ingest/requirements.txt
-pip install -r spark/requirements.txt
-pip install -r dashboard/requirements.txt
-pip install dbt-core dbt-duckdb
+pip install --upgrade pip
+pip install -r ingest/requirements.txt -r spark/requirements.txt -r dashboard/requirements.txt -r api/requirements.txt
+pip install dbt-core dbt-duckdb pytest
 ```
 
-### 4. Start the OpenSky producer
-
-In a second terminal (with the virtual environment activated):
-
+### 3. Start OpenSky ingestion producer (Terminal 2)
 ```bash
-export STREAMING_SINK=kafka
-export KAFKA_BOOTSTRAP_SERVERS=localhost:19092
-export KAFKA_TOPIC=raw-flight-pings
-python -m ingest.main
+STREAMING_SINK=kafka \
+POLL_INTERVAL_SECONDS=30 \
+KAFKA_BOOTSTRAP_SERVERS=localhost:19092 \
+PYTHONPATH=. python -m ingest.main
 ```
+> Keep polling intervals conservative to respect OpenSky fair-use limits. Optionally configure `OPENSKY_USERNAME` / `OPENSKY_PASSWORD` in `.env` (backend only — never sent to the browser).
 
-Respect OpenSky request limits. Keep the configured polling interval conservative; do not poll more frequently to try to obtain more data.
-
-### 5. Start Spark
-
-In a third terminal:
-
+### 4. Start PySpark Structured Streaming (Terminal 3)
 ```bash
 PYTHONPATH=. spark-submit \
   --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 \
   spark/streaming_pipeline.py \
   --kafka-bootstrap localhost:19092 \
   --topic raw-flight-pings \
+  --starting-offsets earliest \
   --raw-output-path data/bronze/flight-pings \
   --raw-checkpoint-dir data/checkpoints/flight-pings \
   --output-path data/silver/aircraft-sessions \
-  --checkpoint-dir data/checkpoints/aircraft-sessions
+  --checkpoint-dir data/checkpoints/aircraft-sessions \
+  --heartbeat-path data/state/spark_heartbeat.json
 ```
 
-### 6. Transform and explore
-
-After Spark has written Parquet files, configure and build the local dbt marts:
-
+### 5. Build DuckDB marts with dbt
 ```bash
 mkdir -p warehouse ~/.dbt
 cp dbt_airlytics/profiles.yml.example ~/.dbt/profiles.yml
-export RAW_PARQUET_PATH=data/bronze/flight-pings
-export SESSION_PARQUET_PATH=data/silver/aircraft-sessions
-export DUCKDB_PATH=warehouse/airlytics.duckdb
-dbt debug --project-dir dbt_airlytics
+RAW_PARQUET_PATH=data/bronze/flight-pings \
+SESSION_PARQUET_PATH=data/silver/aircraft-sessions \
+DUCKDB_PATH=warehouse/airlytics.duckdb \
 dbt build --project-dir dbt_airlytics
+python scripts/export_case_study_data.py
 ```
 
-The dbt staging model reads bronze pings, while the flight-session mart reads Spark's watermark-closed silver sessions. dbt does not attempt to rebuild streaming sessions from a finite snapshot. The activity mart reports sessions by date and callsign; it deliberately does not claim airport-to-airport routes.
-
-Run the **React + FastAPI portal** (primary UI — see [docs/web-portal.md](docs/web-portal.md)):
-
+### 6. Launch FastAPI & React Portal
 ```bash
+# Terminal 4 — FastAPI backend (Swagger at http://127.0.0.1:8001/api/docs)
 uvicorn api.main:app --host 127.0.0.1 --port 8001
+
+# Terminal 5 — React portal (http://127.0.0.1:5173/)
+npm --prefix frontend install
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Open `http://127.0.0.1:5173/`.
+Open **`http://127.0.0.1:5173/`** for the operations portal, or **`http://127.0.0.1:5173/case-study`** for the integrated Engineering Case Study.
 
-Or run the legacy Streamlit dashboard:
+*(Optional legacy Streamlit prototype: `streamlit run dashboard/app.py`)*
+
+</details>
+
+---
+
+## 🔌 API Reference
+
+<details>
+<summary><b>Click to expand FastAPI endpoints (<code>http://127.0.0.1:8001/api/docs</code>)</b></summary>
+
+| Method & Path | Purpose | Data Source |
+|---|---|---|
+| `GET /api/v1/overview` | 4 core KPIs (airborne-only avg speed), distributions, DuckDB series & health | OpenSky TTL cache + DuckDB |
+| `GET /api/v1/aircraft` | Paginated, filterable, sortable aircraft registry + full `available_countries` | OpenSky TTL cache |
+| `GET /api/v1/aircraft/{icao24}` | Single aircraft telemetry snapshot | OpenSky TTL cache |
+| `GET /api/v1/aircraft/{icao24}/history` | Historical observation track for an aircraft | Bronze Parquet / DuckDB |
+| `GET /api/v1/airspace/density` | Aggregated `0.75°` geographic traffic density cells | OpenSky TTL cache |
+| `GET /api/v1/analytics/traffic` | Speed/altitude scatter, buckets, countries, daily/hourly/duration series | OpenSky + DuckDB |
+| `GET /api/v1/airports` | 15 verified global airport reference hubs | `reference/airports.csv` |
+| `GET /api/v1/replay` | Recorded Bronze Parquet observation window for scrubbing | `data/bronze/flight-pings` |
+| `GET /api/v1/system/health` | Overall health + OpenSky/DuckDB status | Live probes |
+| `GET /api/v1/system/pipeline` | 7-stage telemetry (Kafka end offsets, lag, Spark heartbeat, Parquet, SQLite) | Live probes |
+
+</details>
+
+---
+
+## 📐 Data Contracts & Testing
+
+<details>
+<summary><b>Two-clock sessionization, snapshot diffing & verification commands</b></summary>
+
+- **Snapshot Comparator (`ingest/`):** Tracks `icao24` presence in `data/state/aircraft_state.sqlite`. Marks aircraft `no_longer_observed` only after `SNAPSHOT_MISSING_THRESHOLD` (default `3`) consecutive successful snapshots. HTTP failures never advance the counter.
+- **Confirmed Kafka Delivery:** `ingest/kafka_producer.py` awaits `future.get()` ACKs before clearing SQLite outbox rows.
+- **Two Clocks in Spark:** `10-minute` event-time watermark bounds late-event state; `15-minute` inactivity gap closes an aircraft activity session.
+- **Honest Nulls:** Missing `baro_altitude`, `callsign`, or `vertical_rate` render as `—`, never coerced to `0`.
 
 ```bash
-streamlit run dashboard/app.py
+# Unit tests
+PYTHONPATH=. python -W error::ResourceWarning -m unittest discover -s api/tests -v
+PYTHONPATH=. python -m unittest discover -s ingest/tests -v
+PYTHONPATH=. python -m unittest discover -s tests -v
+npm --prefix frontend test
+
+# Typecheck, production build & worker verification
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+test -f frontend/dist/assets/maplibre-gl-worker.mjs
+
+# Production-build Playwright E2E smoke test
+npm --prefix frontend run preview -- --host 127.0.0.1 --port 4173
+EXPECT_LIVE_AIRSPACE=0 EXPECT_LIVE_PIPELINE=0 PORTAL_URL=http://127.0.0.1:4173 \
+  node frontend/tests/e2e-smoke.mjs
 ```
 
-The dashboard continues to show the current OpenSky snapshot on the map and reads completed sessions / daily activity from the local DuckDB marts. Run `dbt build` after Spark has produced Parquet files to refresh those curated tables. Airport takeoff / landing events remain withheld until a trajectory-based classifier is validated.
+</details>
 
-## Local commands
+<details>
+<summary><b>Repository map & environment variables (zero secrets in browser)</b></summary>
 
-```bash
-make up       # Start local Kafka and Kafka UI
-make down     # Stop local containers
-make logs     # Follow local service logs
-make clean    # Stop services and remove local Kafka volume
-```
-
-`make clean` deletes the local Kafka data volume. It does not delete the Parquet data or DuckDB database.
-
-## Repository map
-
-```
+```text
 Airlytics/
-├── ingest/                 # OpenSky poller and Kafka producer
-├── spark/                  # PySpark Structured Streaming
-├── dbt_airlytics/          # dbt Core project (DuckDB target + airports seed)
-├── api/                    # FastAPI backend serving live OpenSky & DuckDB marts
-├── frontend/               # React + TypeScript + MapLibre GL JS + ECharts portal
-├── dashboard/              # Parallel Streamlit dashboard prototype
-├── data/                   # Local Parquet outputs and checkpoints (gitignored)
-├── warehouse/              # Local DuckDB database (gitignored)
-├── docker-compose.yml      # Local Kafka + Kafka UI
-├── Makefile                # Local lifecycle commands
-├── .env.example            # Safe local configuration defaults
-├── infra/                  # Legacy GCP Terraform reference; do not apply
-├── dataflow/               # Legacy Beam implementation; not in active path
-└── dataform/               # Legacy Dataform implementation; not in active path
+├── ingest/             # OpenSky poller, SQLite snapshot comparator/outbox & Kafka producer
+├── spark/              # PySpark 3.5 Structured Streaming + atomic heartbeat writer
+├── dbt_airlytics/      # dbt Core project (DuckDB target, airports seed, UTC freshness tests)
+├── api/                # FastAPI REST backend with TTL cache, fail-fast 429 & Kafka lag probe
+├── frontend/           # React 19 + TS + Tailwind v4 + MapLibre GL JS + ECharts portal + Case Study
+├── case-study/         # Standalone HTML/SVG monograph sharing v1.0 tokens + deep-dive notes
+├── docs/assets/        # Light/dark hero SVGs, 2x Retina screenshots & animated walkthrough GIF
+├── reference/          # Static verified airports CSV (15 hubs)
+├── scripts/            # Case-study DuckDB export script & CI Kafka fixture publisher
+├── dashboard/          # Legacy Streamlit prototype retained alongside React portal
+└── infra/, dataflow/, dataform/, sql/  # Historical GCP reference assets (do NOT apply)
 ```
 
-## Cost and safety guarantees
+Backend-only env vars (`OPENSKY_USERNAME`, `OPENSKY_PASSWORD`, `DUCKDB_PATH`, `KAFKA_BOOTSTRAP_SERVERS`, `SPARK_HEARTBEAT_PATH`) stay strictly on the server and are never bundled into `frontend/dist/`.
 
-- All core compute and storage run locally.
-- Kafka, Spark, DuckDB, dbt Core and Streamlit are used as local open-source tools.
-- No cloud credentials are needed for the active local path.
-- The GCP Terraform and Dataflow/Dataform directories are retained as historical learning material only. **Do not run `terraform apply` or the old cloud deployment workflow.**
-- GitHub Actions is manual-only in this branch; running workflows on GitHub may consume the repository's included Actions allowance.
-- OpenSky is an external data source, not an unlimited SLA-backed feed. Use conservative polling and comply with its current terms.
+</details>
 
-## Project status
+---
 
-The active local path is implemented: Kafka → PySpark Structured Streaming → bronze / silver Parquet → dbt Core + DuckDB → Streamlit curated sessions and daily aircraft activity. GitHub Actions exercises this path with deterministic Kafka fixture messages, including watermark closure of a session and a dashboard read-back check.
+## ⚖ Cost & Evidence Boundaries
 
-The automated integration uses controlled fixture data; a manual run against the live OpenSky API is still needed to validate source availability, request pacing, and sustained operation on a developer machine. Airport takeoff / landing inference and airport-to-airport route reconstruction are intentionally not claimed. Legacy GCP Terraform, Dataflow, and Dataform assets remain historical references and are not part of the active runtime.
-
-See [the local runbook](docs/local-development.md) and [architecture decisions](DECISIONS.md).
+- **Cost rule:** **$0 managed cloud infrastructure.** Do not run `terraform apply` or legacy GCP scripts (`infra/`, `dataflow/`, `dataform/`, `sql/`).
+- **Intentionally withheld claims:** No confirmed takeoff/landing/congestion events (`fact_airport_event` = `0` rows), no origin–destination route reconstruction, no HA/exactly-once/SLA claims.
+- **`fact_route_agg` naming:** Preserves its historical table name for compatibility; strictly reports daily callsign/country activity.
+- **Further reading:** [Local Development Runbook](docs/local-development.md) · [Web Portal Guide](docs/web-portal.md) · [Technical Deep Dive](case-study/technical-deep-dive.md) · [Architecture Decisions](DECISIONS.md)

@@ -56,7 +56,7 @@ export function ReplayPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b pb-5">
+      <section className="editorial-mast">
         <div className="flex flex-wrap items-center gap-2">
           <span className="editorial-label">Analytics / Historical Replay</span>
           <Badge tone={replay?.available ? "healthy" : "warning"} dot>
@@ -124,7 +124,7 @@ PYTHONPATH=. spark-submit \\
           </section>
 
           <section className="editorial-card overflow-hidden">
-            <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+            <div className="editorial-card-head flex items-center justify-between px-5 py-3">
               <h2 className="text-[13px] font-semibold">Bronze Observation Window</h2>
               <span className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">
                 {replay.min_timestamp?.slice(0, 19).replace("T", " ")} →{" "}

@@ -175,7 +175,7 @@ export function AirportsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b flex flex-wrap items-end justify-between gap-4 pb-5">
+      <section className="editorial-mast flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">Overview / Airport Intelligence</span>
@@ -208,7 +208,7 @@ export function AirportsPage() {
 
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
         <article className="editorial-card overflow-hidden">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Reference Airport Locations</h2>
             <span className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">
               {filtered.length} shown
@@ -218,7 +218,7 @@ export function AirportsPage() {
         </article>
 
         <article className="editorial-card flex flex-col">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Airport Detail</h2>
             {selected?.is_dbt_hub && <Badge tone="blue">dbt Hub</Badge>}
           </div>
@@ -276,7 +276,7 @@ export function AirportsPage() {
 
       {/* Filter & Directory */}
       <section className="editorial-card overflow-hidden">
-        <div className="editorial-rule-b flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="editorial-card-head flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input

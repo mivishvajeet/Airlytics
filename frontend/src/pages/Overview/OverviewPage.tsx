@@ -219,7 +219,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-7">
       {/* Editorial Header */}
-      <section className="editorial-rule-b flex flex-wrap items-end justify-between gap-4 pb-5">
+      <section className="editorial-mast flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">
@@ -273,16 +273,30 @@ export function OverviewPage() {
           <div className="flex items-center gap-2.5">
             <AlertCircle className="h-4 w-4 shrink-0 text-[var(--status-critical)]" />
             <span>
-              {error ?? overview?.snapshot_error}
+              {error ?? overview?.snapshot_error} Explore recorded Bronze pings in Replay or read the Engineering Case Study while quota resets.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => reload(true)}
-            className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium"
-          >
-            Retry
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/replay"
+              className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-blue)] hover:bg-[var(--bg-subtle)]"
+            >
+              Open Replay
+            </Link>
+            <Link
+              to="/case-study"
+              className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Case Study
+            </Link>
+            <button
+              type="button"
+              onClick={() => reload(true)}
+              className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-medium"
+            >
+              Retry
+            </button>
+          </div>
         </div>
       )}
 
@@ -290,6 +304,7 @@ export function OverviewPage() {
       <section aria-label="Primary airspace metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
+            index="01"
             label="Observed Airborne Aircraft"
             value={
               overview?.observed_airborne !== null && overview?.observed_airborne !== undefined
@@ -310,6 +325,7 @@ export function OverviewPage() {
             loading={loading}
           />
           <KpiCard
+            index="02"
             label="Observed Aircraft on Ground"
             value={
               overview?.observed_on_ground !== null && overview?.observed_on_ground !== undefined
@@ -324,6 +340,7 @@ export function OverviewPage() {
             loading={loading}
           />
           <KpiCard
+            index="03"
             label="Closed Aircraft Sessions"
             value={
               overview?.closed_sessions !== null && overview?.closed_sessions !== undefined
@@ -342,6 +359,7 @@ export function OverviewPage() {
             loading={loading}
           />
           <KpiCard
+            index="04"
             label={`Average Airborne Speed (${speedUnit})`}
             value={
               overview ? formatSpeedNumber(overview.avg_airborne_speed_kts, speedUnit) : "—"
@@ -359,7 +377,7 @@ export function OverviewPage() {
       {/* 2. Map Preview + Compact Infrastructure Health */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
         <article className="editorial-card flex min-w-0 flex-col overflow-hidden">
-          <div className="editorial-rule-b flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+          <div className="editorial-card-head flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">
                 Monitored Airspace — {overview?.monitored_region ?? "Western Europe"}
@@ -390,7 +408,7 @@ export function OverviewPage() {
         </article>
 
         <article className="editorial-card flex min-w-0 flex-col">
-          <div className="editorial-rule-b flex items-center justify-between gap-2 px-5 py-3.5">
+          <div className="editorial-card-head flex items-center justify-between gap-2 px-5 py-3.5">
             <h2 className="text-[13.5px] font-semibold">
               Infrastructure Health
             </h2>
@@ -435,7 +453,7 @@ export function OverviewPage() {
       {/* 3. Analytics Charts (real snapshot distributions + DuckDB series) */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <article className="editorial-card flex min-w-0 flex-col">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Altitude Distribution</h2>
               <p className="font-mono-data text-[10px] uppercase text-[var(--ink-muted)]">
@@ -460,7 +478,7 @@ export function OverviewPage() {
         </article>
 
         <article className="editorial-card flex min-w-0 flex-col">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Origin Country</h2>
               <p className="font-mono-data text-[10px] uppercase text-[var(--ink-muted)]">
@@ -485,7 +503,7 @@ export function OverviewPage() {
         </article>
 
         <article className="editorial-card flex min-w-0 flex-col">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+          <div className="editorial-card-head flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Activity Over Time</h2>
               <p className="font-mono-data text-[10px] uppercase text-[var(--ink-muted)]">
@@ -520,7 +538,7 @@ export function OverviewPage() {
 
       {/* 4. Recent Observations Table */}
       <section className="editorial-card overflow-hidden">
-        <div className="editorial-rule-b flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+        <div className="editorial-card-head flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <div>
             <h2 className="text-[13.5px] font-semibold">Recent Aircraft Observations</h2>
             <p className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">

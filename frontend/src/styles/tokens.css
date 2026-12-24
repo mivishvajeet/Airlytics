@@ -1,7 +1,7 @@
 /*
- * Airlytics — Editorial Intelligence Design Tokens
- * Light-first warm paper palette paired with a separately designed slate-ink dark system.
- * No glow borders, no gradient soup, restrained aviation blue & live telemetry cyan.
+ * Airlytics — Editorial Aviation Monograph Design Tokens (v1.0)
+ * Light-first warm archival paper palette paired with a dedicated slate-ink dark system.
+ * Shared 1:1 across the React operations portal and the standalone Case Study monograph.
  */
 
 :root,
@@ -9,95 +9,103 @@
   color-scheme: light;
 
   /* Surfaces */
-  --bg-canvas: #f6f5f1;
+  --bg-canvas: #f5f4ef;
   --bg-surface: #ffffff;
-  --bg-subtle: #efeee9;
+  --bg-card-head: #fbfaf6;
+  --bg-subtle: #edebe4;
   --bg-elevated: #ffffff;
-  --bg-sidebar: #f0efe9;
-  --bg-row-hover: #f8f7f3;
+  --bg-sidebar: #eeede7;
+  --bg-row-hover: #f7f6f1;
+  --bg-code: #141b24;
 
   /* Ink & Typography */
-  --ink-primary: #141920;
-  --ink-secondary: #3c4654;
-  --ink-muted: #5d6776;
-  --ink-tertiary: #7b8493;
-  --ink-inverse: #f7f8fa;
+  --ink-primary: #11171f;
+  --ink-secondary: #364150;
+  --ink-muted: #5a6575;
+  --ink-tertiary: #798393;
+  --ink-inverse: #f6f7f9;
+  --ink-code: #dbe5f0;
 
   /* Hairlines & Rules */
-  --border-subtle: #e4e2da;
-  --border-default: #d5d2c8;
-  --border-strong: #b9b5a9;
+  --border-subtle: #e0ded6;
+  --border-default: #d0cdc2;
+  --border-strong: #b4b0a3;
 
   /* Semantic & Aviation Palette */
-  --accent-blue: #1b4d89;
-  --accent-blue-hover: #143b6b;
-  --accent-blue-soft: #e9f0f8;
+  --accent-blue: #18477f;
+  --accent-blue-hover: #123663;
+  --accent-blue-soft: #e7eef6;
 
-  --telemetry-cyan: #0e7c94;
-  --telemetry-cyan-soft: #e6f4f7;
+  --telemetry-cyan: #0b7285;
+  --telemetry-cyan-soft: #e4f2f5;
 
-  --status-healthy: #16794b;
-  --status-healthy-soft: #e7f4ed;
+  --status-healthy: #157347;
+  --status-healthy-soft: #e6f3ec;
 
-  --status-warning: #a86209;
-  --status-warning-soft: #fbf3e4;
+  --status-warning: #9e5c08;
+  --status-warning-soft: #fbf2e1;
 
-  --status-critical: #b42318;
-  --status-critical-soft: #fbecea;
+  --status-critical: #ae2017;
+  --status-critical-soft: #faeae8;
 
-  --status-neutral: #545e6c;
-  --status-neutral-soft: #edeeef;
+  --status-neutral: #505b69;
+  --status-neutral-soft: #eceef0;
 
   /* Elevation (intentionally restrained) */
-  --shadow-hairline: 0 1px 2px rgba(20, 25, 32, 0.04);
-  --shadow-drawer: -12px 0 32px rgba(20, 25, 32, 0.12);
+  --shadow-hairline: 0 1px 2px rgba(17, 23, 31, 0.04);
+  --shadow-panel: 0 6px 20px rgba(17, 23, 31, 0.06);
+  --shadow-drawer: -12px 0 32px rgba(17, 23, 31, 0.14);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Complete alternate slate-charcoal dark system — not an inverted light theme */
-  --bg-canvas: #0c1015;
-  --bg-surface: #131921;
-  --bg-subtle: #18202b;
+  /* Dedicated slate-charcoal dark monograph — never an inverted light theme */
+  --bg-canvas: #0b0f14;
+  --bg-surface: #121820;
+  --bg-card-head: #151c26;
+  --bg-subtle: #18202c;
   --bg-elevated: #161d27;
-  --bg-sidebar: #0f141b;
-  --bg-row-hover: #171f2a;
+  --bg-sidebar: #0e131a;
+  --bg-row-hover: #17202c;
+  --bg-code: #090d12;
 
   /* Ink & Typography */
-  --ink-primary: #eaeef2;
-  --ink-secondary: #c0cad6;
-  --ink-muted: #8c98a7;
-  --ink-tertiary: #667382;
-  --ink-inverse: #0c1015;
+  --ink-primary: #edf1f5;
+  --ink-secondary: #c1cbd6;
+  --ink-muted: #8b98a8;
+  --ink-tertiary: #657282;
+  --ink-inverse: #0b0f14;
+  --ink-code: #d8e3ef;
 
   /* Hairlines & Rules */
-  --border-subtle: #1f2732;
-  --border-default: #293442;
-  --border-strong: #394657;
+  --border-subtle: #1d2632;
+  --border-default: #293545;
+  --border-strong: #39485b;
 
   /* Semantic & Aviation Palette */
-  --accent-blue: #6aa3dc;
-  --accent-blue-hover: #86b6e6;
-  --accent-blue-soft: #17273a;
+  --accent-blue: #6ba4e0;
+  --accent-blue-hover: #89b9ea;
+  --accent-blue-soft: #162639;
 
   --telemetry-cyan: #42b5cb;
-  --telemetry-cyan-soft: #132830;
+  --telemetry-cyan-soft: #122830;
 
-  --status-healthy: #3cb37c;
-  --status-healthy-soft: #12291f;
+  --status-healthy: #3fb980;
+  --status-healthy-soft: #112a1f;
 
-  --status-warning: #e0a143;
-  --status-warning-soft: #2b2113;
+  --status-warning: #e0a344;
+  --status-warning-soft: #2b2112;
 
-  --status-critical: #e56c63;
-  --status-critical-soft: #2e1817;
+  --status-critical: #e67067;
+  --status-critical-soft: #2e1816;
 
   --status-neutral: #98a4b3;
-  --status-neutral-soft: #1d2530;
+  --status-neutral-soft: #1c2430;
 
-  --shadow-hairline: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.45);
+  --shadow-hairline: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-panel: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.48);
 }
 
 :root {
@@ -107,7 +115,7 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing & Layout */
-  --sidebar-w-expanded: 244px;
+  --sidebar-w-expanded: 248px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 56px;
 

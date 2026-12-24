@@ -71,8 +71,40 @@
   box-shadow: var(--shadow-hairline);
 }
 
+.editorial-card-head {
+  background-color: var(--bg-card-head);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.editorial-mast {
+  position: relative;
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 1.25rem;
+}
+
+.editorial-mast::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 72px;
+  height: 2px;
+  background-color: var(--accent-blue);
+}
+
+.editorial-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
 .editorial-rule-b {
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.editorial-rule-l {
+  border-left: 2px solid var(--accent-blue);
 }
 
 .editorial-label {
@@ -82,6 +114,25 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-muted);
+}
+
+.editorial-index {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent-blue);
+}
+
+.editorial-code {
+  background-color: var(--bg-code);
+  color: var(--ink-code);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
 }
 
 /* Strip default MapLibre white popup box so editorial popup renders cleanly */

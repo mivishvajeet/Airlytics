@@ -93,7 +93,7 @@ export function TelemetryPage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b pb-5">
+      <section className="editorial-mast">
         <div className="flex flex-wrap items-center gap-2">
           <span className="editorial-label">Analytics / Telemetry Explorer</span>
           <Badge tone={analytics?.provenance.snapshot === "opensky_live" ? "cyan" : "neutral"} dot>
@@ -111,7 +111,7 @@ export function TelemetryPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="editorial-card">
-          <div className="editorial-rule-b px-5 py-3">
+          <div className="editorial-card-head px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Field Completeness (Active Snapshot)</h2>
           </div>
           <div className="p-4">
@@ -126,7 +126,7 @@ export function TelemetryPage() {
         </section>
 
         <section className="editorial-card flex flex-col">
-          <div className="editorial-rule-b px-5 py-3">
+          <div className="editorial-card-head px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Position Source Breakdown</h2>
           </div>
           <ul className="divide-y divide-[var(--border-subtle)]">
@@ -149,7 +149,7 @@ export function TelemetryPage() {
 
       {/* Live record JSON */}
       <section className="editorial-card overflow-hidden">
-        <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
+        <div className="editorial-card-head flex items-center justify-between px-5 py-3">
           <h2 className="text-[13.5px] font-semibold">Live Canonical Record Sample</h2>
           <Badge tone={sample ? "cyan" : "neutral"}>
             {sample ? `ICAO ${sample.icao24.toUpperCase()}` : "Unavailable"}
@@ -168,7 +168,7 @@ export function TelemetryPage() {
 
       {/* Schema contract table */}
       <section className="editorial-card overflow-hidden">
-        <div className="editorial-rule-b px-5 py-3">
+        <div className="editorial-card-head px-5 py-3">
           <h2 className="text-[13.5px] font-semibold">Canonical Data Dictionary</h2>
         </div>
         <div className="overflow-x-auto">

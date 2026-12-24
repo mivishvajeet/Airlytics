@@ -35,6 +35,9 @@ const DataSourcesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("../pages/Settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const CaseStudyPage = lazy(() =>
+  import("../pages/CaseStudy/CaseStudyPage").then((m) => ({ default: m.CaseStudyPage })),
+);
 
 function RouteFallback() {
   return (
@@ -71,6 +74,7 @@ export function App() {
                   <Route path="/pipeline" element={<PipelinePage />} />
                   <Route path="/sources" element={<DataSourcesPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/case-study" element={<CaseStudyPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>
               </Routes>

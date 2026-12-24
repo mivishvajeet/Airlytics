@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Menu, Moon, Sun } from "lucide-react";
+import { BookOpen, Menu, Moon, Sun } from "lucide-react";
 import { findNavByPath } from "../../app/navigation";
 import { usePreferences } from "../../app/preferences";
 import { getSystemHealth } from "../../services/api";
 import type { HealthState } from "../../types/airlytics";
 import { Sidebar } from "../navigation/Sidebar";
 import { Badge, type BadgeTone } from "../shared/Badge";
+
+function formatUtcClock(date: Date): string {
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const mm = String(date.getUTCMinutes()).padStart(2, "0");
+  return `${hh}:${mm} UTC`;
+}
 
 export function AppShell() {
   const { pathname } = useLocation();
@@ -22,6 +28,12 @@ export function AppShell() {
   } = usePreferences();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openskyState, setOpenskyState] = useState<HealthState | "api_down" | null>(null);
+  const [utcClock, setUtcClock] = useState<string>(() => formatUtcClock(new Date()));
+
+  useEffect(() => {
+    const tick = window.setInterval(() => setUtcClock(formatUtcClock(new Date())), 30000);
+    return () => window.clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -46,12 +58,12 @@ export function AppShell() {
 
   const statusMeta: { tone: BadgeTone; label: string } =
     openskyState === "healthy"
-      ? { tone: "healthy", label: "OpenSky Connected" }
+      ? { tone: "healthy", label: "OpenSky Live" }
       : openskyState === "offline"
         ? { tone: "critical", label: "OpenSky Offline" }
         : openskyState === "api_down"
           ? { tone: "critical", label: "API Unreachable" }
-          : { tone: "neutral", label: "OpenSky · DuckDB" };
+          : { tone: "neutral", label: "DuckDB Local" };
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -70,8 +82,8 @@ export function AppShell() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top utility bar */}
-        <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 lg:px-8">
+        {/* Top utility masthead */}
+        <header className="sticky top-0 z-30 flex h-[var(--topbar-h)] items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -83,7 +95,10 @@ export function AppShell() {
             </button>
 
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
-              <span className="hidden font-mono-data text-[11px] uppercase tracking-[0.06em] text-[var(--ink-muted)] sm:inline">
+              <span className="hidden font-mono-data text-[10.5px] font-medium text-[var(--accent-blue)] sm:inline">
+                {activeNav.index}
+              </span>
+              <span className="hidden font-mono-data text-[10.5px] uppercase tracking-[0.08em] text-[var(--ink-muted)] sm:inline">
                 {activeNav.section}
               </span>
               <span className="hidden text-[var(--ink-tertiary)] sm:inline">/</span>
@@ -93,7 +108,21 @@ export function AppShell() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {pathname !== "/case-study" && (
+              <Link
+                to="/case-study"
+                className="hidden h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 text-[11.5px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] xl:inline-flex"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[var(--accent-blue)]" />
+                Case Study
+              </Link>
+            )}
+
+            <span className="hidden rounded-[var(--radius-xs)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 font-mono-data text-[10.5px] text-[var(--ink-muted)] lg:inline-flex">
+              {utcClock}
+            </span>
+
             <span className="hidden md:inline-flex">
               <Badge tone={statusMeta.tone} dot>
                 {statusMeta.label}
@@ -141,6 +170,32 @@ export function AppShell() {
             <Outlet />
           </motion.div>
         </main>
+
+        {/* Restrained editorial footer */}
+        <footer className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/60">
+          <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3 font-mono-data text-[10.5px] text-[var(--ink-muted)] sm:px-6 lg:px-8">
+            <span>AIRLYTICS · $0 LOCAL-FIRST AVIATION INTELLIGENCE</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link to="/case-study" className="hover:text-[var(--accent-blue)]">
+                Case Study
+              </Link>
+              <Link to="/pipeline" className="hover:text-[var(--accent-blue)]">
+                Pipeline
+              </Link>
+              <Link to="/sources" className="hover:text-[var(--accent-blue)]">
+                Data Sources
+              </Link>
+              <a
+                href="https://github.com/mivishvajeet/Airlytics"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-[var(--accent-blue)]"
+              >
+                GitHub ↗
+              </a>
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

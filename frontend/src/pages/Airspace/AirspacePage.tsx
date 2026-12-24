@@ -821,7 +821,7 @@ export function AirspacePage() {
   return (
     <div ref={workspaceRef} className="flex flex-col gap-4 bg-[var(--bg-canvas)]">
       {/* Header row */}
-      <div className="editorial-rule-b flex flex-wrap items-end justify-between gap-3 pb-4">
+      <div className="editorial-mast flex flex-wrap items-end justify-between gap-3 pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">Overview / Live Airspace</span>

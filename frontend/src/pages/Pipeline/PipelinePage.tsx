@@ -53,7 +53,7 @@ export function PipelinePage() {
 
   return (
     <div className="space-y-6">
-      <section className="editorial-rule-b flex flex-wrap items-end justify-between gap-4 pb-5">
+      <section className="editorial-mast flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="editorial-label">Infrastructure / Pipeline Monitor</span>
@@ -155,7 +155,7 @@ export function PipelinePage() {
       {selectedStage && (
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_1fr]">
           <article className="editorial-card overflow-hidden">
-            <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+            <div className="editorial-card-head flex items-center justify-between px-5 py-3.5">
               <div>
                 <h2 className="text-[14px] font-semibold">{selectedStage.label}</h2>
                 <p className="font-mono-data text-[11px] text-[var(--ink-muted)]">

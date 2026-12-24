@@ -45,6 +45,7 @@ const ROUTES = [
   { path: "/pipeline", heading: "Pipeline Monitor", shot: "06-pipeline.png" },
   { path: "/sources", heading: "Data Sources & Provenance" },
   { path: "/settings", heading: "Preferences & Design System" },
+  { path: "/case-study", heading: "Making live flight telemetry trustworthy and inspectable.", shot: "09-case-study.png" },
 ];
 
 const executablePath = findCachedChromium();
