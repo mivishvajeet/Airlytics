@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Airlytics engineering monograph: a $0 local-first real-time flight telemetry platform built with OpenSky, Kafka, PySpark, Parquet, DuckDB, dbt, FastAPI, React, MapLibre GL JS, and Apache ECharts.">
+<meta name="description" content="Airlytics engineering case study: verbatim flight telemetry records, two-clock Spark sessionization, real incident fixes, and measured DuckDB/dbt evidence.">
 <title>Airlytics — Engineering Case Study</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2318477F'/%3E%3Ccircle cx='16' cy='16' r='10' stroke='%23FFFFFF' stroke-opacity='.28' fill='none'/%3E%3Cpath d='M16 7.5L23 23.5H19.4L16 15L12.6 23.5H9L16 7.5Z' fill='%23FFFFFF'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,58 +16,60 @@
 :root,[data-theme="light"]{
   color-scheme:light;
   --bg-canvas:#f5f4ef;--bg-surface:#ffffff;--bg-card-head:#fbfaf6;--bg-subtle:#edebe4;--bg-code:#141b24;
-  --ink-primary:#11171f;--ink-secondary:#364150;--ink-muted:#5a6575;--ink-tertiary:#798393;--ink-inverse:#f6f7f9;--ink-code:#dbe5f0;
+  --ink-primary:#11171f;--ink-secondary:#364150;--ink-muted:#5a6575;--ink-inverse:#f6f7f9;--ink-code:#dbe5f0;
   --border-subtle:#e0ded6;--border-default:#d0cdc2;--border-strong:#b4b0a3;
   --accent-blue:#18477f;--accent-blue-hover:#123663;--accent-blue-soft:#e7eef6;
   --telemetry-cyan:#0b7285;--telemetry-cyan-soft:#e4f2f5;
   --status-healthy:#157347;--status-healthy-soft:#e6f3ec;
   --status-warning:#9e5c08;--status-warning-soft:#fbf2e1;
+  --status-critical:#ae2017;
   --shadow:0 1px 2px rgba(17,23,31,.04);
 }
 [data-theme="dark"]{
   color-scheme:dark;
   --bg-canvas:#0b0f14;--bg-surface:#121820;--bg-card-head:#151c26;--bg-subtle:#18202c;--bg-code:#090d12;
-  --ink-primary:#edf1f5;--ink-secondary:#c1cbd6;--ink-muted:#8b98a8;--ink-tertiary:#657282;--ink-inverse:#0b0f14;--ink-code:#d8e3ef;
+  --ink-primary:#edf1f5;--ink-secondary:#c1cbd6;--ink-muted:#8b98a8;--ink-inverse:#0b0f14;--ink-code:#d8e3ef;
   --border-subtle:#1d2632;--border-default:#293545;--border-strong:#39485b;
   --accent-blue:#6ba4e0;--accent-blue-hover:#89b9ea;--accent-blue-soft:#162639;
   --telemetry-cyan:#42b5cb;--telemetry-cyan-soft:#122830;
   --status-healthy:#3fb980;--status-healthy-soft:#112a1f;
   --status-warning:#e0a344;--status-warning-soft:#2b2112;
+  --status-critical:#e67067;
   --shadow:0 1px 2px rgba(0,0,0,.28);
 }
 :root{
-  --max:1180px;
+  --max:1140px;
   --font-display:"Manrope","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --font-sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:76px}
-body{margin:0;background:var(--bg-canvas);color:var(--ink-primary);font:14.5px/1.6 var(--font-sans);-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth;scroll-padding-top:78px}
+body{margin:0;background:var(--bg-canvas);color:var(--ink-primary);font:14.5px/1.62 var(--font-sans);-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4{font-family:var(--font-display);letter-spacing:-.025em;margin:0;color:var(--ink-primary)}
 a{color:inherit;text-decoration:none}
 button{font:inherit;cursor:pointer}
+code{font-family:var(--font-mono);font-size:.9em}
 .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums lining-nums}
 .wrap{width:min(var(--max),calc(100% - 48px));margin:auto}
 
-/* Sticky masthead bar */
-.top{height:58px;position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg-surface) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-subtle)}
+.progress{position:fixed;top:0;left:0;height:2px;background:var(--accent-blue);width:0;z-index:50;transition:width .08s linear}
+.top{height:58px;position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg-surface) 94%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-subtle)}
 .nav{height:100%;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brand{display:flex;align-items:center;gap:10px}
 .brand-name{font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:-.02em}
 .brand-sub{font:500 9.5px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted)}
-.navlinks{display:flex;gap:20px;font-size:12.5px;color:var(--ink-muted)}
+.navlinks{display:flex;gap:18px;font-size:12.5px;color:var(--ink-muted)}
 .navlinks a:hover{color:var(--accent-blue)}
 .actions{display:flex;align-items:center;gap:8px}
-.chip-btn{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:4px;border:1px solid var(--border-default);background:var(--bg-surface);color:var(--ink-secondary);font-size:12px;font-weight:500;transition:border-color .15s,background .15s,color .15s}
+.chip-btn{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:4px;border:1px solid var(--border-default);background:var(--bg-surface);color:var(--ink-secondary);font-size:12px;font-weight:500}
 .chip-btn:hover{border-color:var(--border-strong);background:var(--bg-subtle);color:var(--ink-primary)}
 
-/* Cards & rules */
 .card{background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:6px;box-shadow:var(--shadow);min-width:0}
-.hero-grid>*,.facts>*,.problem-grid>*,.stage-row>*,.stage-detail>*,.two-col>*,.chart-grid>*,.shot-grid>*,.boundary-grid>*,.refs>*{min-width:0}
-.card-head{background:var(--bg-card-head);border-bottom:1px solid var(--border-subtle);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:2px;font:500 10px var(--font-mono);letter-spacing:.05em;text-transform:uppercase;border:1px solid transparent}
+.hero-grid>*,.facts>*,.stage-row>*,.stage-detail>*,.two-col>*,.chart-grid>*,.shot-grid>*,.boundary-grid>*,.inc-grid>*,.refs>*{min-width:0}
+.card-head{background:var(--bg-card-head);border-bottom:1px solid var(--border-subtle);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:2px;font:500 10px var(--font-mono);letter-spacing:.05em;text-transform:uppercase;border:1px solid transparent;white-space:nowrap}
 .badge.info{background:var(--accent-blue-soft);color:var(--accent-blue)}
 .badge.cyan{background:var(--telemetry-cyan-soft);color:var(--telemetry-cyan)}
 .badge.healthy{background:var(--status-healthy-soft);color:var(--status-healthy)}
@@ -78,20 +80,20 @@ button{font:inherit;cursor:pointer}
 .label{font:500 10px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted)}
 .mast{position:relative;border-bottom:1px solid var(--border-default);padding-bottom:16px;margin-bottom:22px}
 .mast::after{content:"";position:absolute;left:0;bottom:-1px;width:72px;height:2px;background:var(--accent-blue)}
-.mast h2{font-size:clamp(22px,2.8vw,30px);margin-top:6px}
+.mast h2{font-size:clamp(22px,2.8vw,28px);margin-top:6px}
 .mast p{margin:6px 0 0;color:var(--ink-muted);max-width:740px;font-size:13.5px}
 .grid-bg{background-image:linear-gradient(to right,var(--border-subtle) 1px,transparent 1px),linear-gradient(to bottom,var(--border-subtle) 1px,transparent 1px);background-size:32px 32px}
+.rule-l{border-left:2px solid var(--accent-blue);padding-left:12px}
 
-/* Hero */
-.hero{padding:36px 0 28px}
+.hero{padding:38px 0 26px}
 .hero-card{overflow:hidden}
 .hero-grid{display:grid;grid-template-columns:1.15fr .85fr}
-.hero-copy{padding:36px 38px}
-.hero h1{font-size:clamp(30px,4vw,44px);line-height:1.06;letter-spacing:-.035em;margin-top:14px;max-width:600px}
+.hero-copy{padding:38px 40px}
+.hero h1{font-size:clamp(30px,4vw,44px);line-height:1.06;letter-spacing:-.035em;margin-top:14px;max-width:580px}
 .hero h1 span{color:var(--accent-blue)}
-.hero-intro{margin:16px 0 0;color:var(--ink-secondary);max-width:580px;font-size:15px;line-height:1.65}
+.hero-intro{margin:16px 0 0;color:var(--ink-secondary);max-width:560px;font-size:15px;line-height:1.65}
 .hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
-.btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:4px;font-size:12.5px;font-weight:600;border:1px solid var(--border-default);background:var(--bg-surface);color:var(--ink-primary);transition:background .15s,border-color .15s}
+.btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:4px;font-size:12.5px;font-weight:600;border:1px solid var(--border-default);background:var(--bg-surface);color:var(--ink-primary)}
 .btn:hover{background:var(--bg-subtle);border-color:var(--border-strong)}
 .btn.primary{background:var(--accent-blue);border-color:var(--accent-blue);color:var(--ink-inverse)}
 .btn.primary:hover{background:var(--accent-blue-hover)}
@@ -103,16 +105,13 @@ button{font:inherit;cursor:pointer}
 .fact-v{font-family:var(--font-display);font-size:24px;font-weight:700;letter-spacing:-.03em;margin-top:5px}
 .fact-s{font:400 10.5px var(--font-mono);color:var(--ink-muted);margin-top:2px}
 
-/* Sections */
-section.band{padding:36px 0}
-.problem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.problem{padding:20px}
-.problem h3{font-size:14.5px;margin:12px 0 6px}
-.problem p{margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55}
+section.band{padding:42px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{border:1px solid var(--border-default);background:var(--bg-surface);color:var(--ink-secondary);border-radius:4px;padding:6px 10px;font-size:11.5px;font-weight:500}
+.tab.active{background:var(--accent-blue);border-color:var(--accent-blue);color:var(--ink-inverse)}
 
-/* Pipeline explorer */
 .stage-row{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding:16px}
-.stage-btn{text-align:left;padding:11px 10px;border:1px solid var(--border-subtle);border-radius:4px;background:var(--bg-card-head);color:var(--ink-primary);transition:border-color .15s,background .15s}
+.stage-btn{text-align:left;padding:11px 10px;border:1px solid var(--border-subtle);border-radius:4px;background:var(--bg-card-head);color:var(--ink-primary)}
 .stage-btn:hover{border-color:var(--border-strong)}
 .stage-btn.active{border-color:var(--accent-blue);background:var(--accent-blue-soft)}
 .stage-btn b{display:block;font-size:11.5px;margin-top:8px}
@@ -120,31 +119,29 @@ section.band{padding:36px 0}
 .stage-detail{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:20px;border-top:1px solid var(--border-subtle);background:var(--bg-card-head);padding:20px}
 .stage-detail h3{font-size:15px}
 .stage-detail p{margin:7px 0 0;font-size:12.5px;color:var(--ink-secondary);line-height:1.55}
-.rule-l{border-left:2px solid var(--accent-blue);padding-left:12px}
 
-/* Data contracts */
 .two-col{display:grid;grid-template-columns:.9fr 1.1fr;gap:16px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px}
-.tab{border:1px solid var(--border-default);background:transparent;color:var(--ink-secondary);border-radius:4px;padding:6px 10px;font-size:11.5px;font-weight:500}
-.tab.active{background:var(--accent-blue);border-color:var(--accent-blue);color:var(--ink-inverse)}
 pre.code{margin:0;background:var(--bg-code);color:var(--ink-code);padding:16px;border-radius:4px;overflow-x:auto;font:11.5px/1.65 var(--font-mono);border:1px solid var(--border-default)}
 
-/* Evidence gallery */
-.shot-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.shot{overflow:hidden}
-.shot-img{aspect-ratio:16/10;background:var(--bg-subtle);border-bottom:1px solid var(--border-subtle);display:grid;place-items:center;overflow:hidden}
-.shot-img img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
-.shot-body{padding:13px 15px}
-.shot-body b{font-size:12.5px;display:block}
-.shot-body p{font-size:11.5px;color:var(--ink-muted);margin:4px 0 0}
+.inc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.inc-card{padding:20px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.inc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.inc-card h3{font-size:14.5px;margin-top:8px}
+.inc-card p{margin:6px 0 0;font-size:12.5px;color:var(--ink-muted);line-height:1.55}
 
-/* Analytics chart */
+.shot-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.shot{overflow:hidden}
+.shot-img{aspect-ratio:16/10;background:var(--bg-subtle);border-bottom:1px solid var(--border-subtle);overflow:hidden}
+.shot-img img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.shot-body{padding:15px 18px}
+.shot-body b{font-size:13px;display:block}
+.shot-body p{font-size:12px;color:var(--ink-muted);margin:4px 0 0}
+
 .chart-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
 .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .metric{border:1px solid var(--border-subtle);background:var(--bg-card-head);border-radius:4px;padding:13px}
 .metric strong{display:block;font-family:var(--font-display);font-size:24px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
 
-/* Tables & boundaries */
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:12.5px;text-align:left}
 th{background:var(--bg-card-head);font:500 10px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);padding:11px 16px;border-bottom:1px solid var(--border-subtle)}
@@ -158,26 +155,22 @@ td:first-child{font-weight:600;color:var(--ink-primary);white-space:nowrap}
 .warn{font:700 12px var(--font-mono);color:var(--status-warning);flex-shrink:0}
 .callout{margin-top:14px;border-left:2px solid var(--status-warning);background:var(--status-warning-soft);padding:12px 15px;font-size:12px;color:var(--ink-primary)}
 
-/* References */
 .refs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.ref{padding:15px;transition:border-color .15s}
+.ref{padding:15px}
 .ref:hover{border-color:var(--accent-blue)}
 .ref strong{display:block;font-size:13px}
 .ref small{display:block;margin-top:4px;font-size:11.5px;color:var(--ink-muted)}
 
-/* Footer */
-footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(--bg-surface);padding:16px 0;font:400 11px var(--font-mono);color:var(--ink-muted)}
+footer{margin-top:40px;border-top:1px solid var(--border-subtle);background:var(--bg-surface);padding:16px 0;font:400 11px var(--font-mono);color:var(--ink-muted)}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
 .foot a:hover{color:var(--accent-blue)}
 
 @media(max-width:960px){
-  .hero-grid{grid-template-columns:1fr}
+  .hero-grid,.two-col,.chart-grid,.boundary-grid,.inc-grid,.shot-grid{grid-template-columns:1fr}
   .hero-plate{border-left:0;border-top:1px solid var(--border-subtle)}
   .stage-row{grid-template-columns:repeat(4,1fr)}
   .stage-detail{grid-template-columns:1fr}
-  .problem-grid{grid-template-columns:repeat(2,1fr)}
-  .two-col,.chart-grid,.boundary-grid{grid-template-columns:1fr}
-  .shot-grid,.refs{grid-template-columns:repeat(2,1fr)}
+  .refs{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:640px){
   .wrap{width:calc(100% - 28px)}
@@ -186,12 +179,13 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
   .facts{grid-template-columns:1fr 1fr}
   .fact:nth-child(2){border-right:0}
   .fact:nth-child(-n+2){border-bottom:1px solid var(--border-subtle)}
-  .problem-grid,.shot-grid,.refs,.stage-row{grid-template-columns:1fr}
+  .stage-row,.refs{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
 </style>
 </head>
 <body>
+<div class="progress" id="progressBar"></div>
 <header class="top">
   <div class="wrap nav">
     <a href="#top" class="brand">
@@ -207,11 +201,11 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
       </div>
     </a>
     <nav class="navlinks" aria-label="Case study sections">
-      <a href="#problem">Problem</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#contracts">Contracts</a>
-      <a href="#analytics">Evidence</a>
-      <a href="#gallery">Portal</a>
+      <a href="#clocks">Clocks</a>
+      <a href="#architecture">Pipeline</a>
+      <a href="#trace">CES255 Trace</a>
+      <a href="#incidents">Incidents</a>
+      <a href="#evidence">Evidence</a>
       <a href="#boundaries">Limits</a>
     </nav>
     <div class="actions">
@@ -228,15 +222,15 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
         <div class="hero-copy">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <span class="eyebrow">Monograph 01</span>
-            <span class="label">· Local-First Aviation Intelligence · 2026</span>
+            <span class="label">· Engineering Case Study · 2026</span>
             <span class="badge info">$0 Cloud Cost</span>
           </div>
           <h1>Making live flight telemetry <span>trustworthy</span> and inspectable.</h1>
-          <p class="hero-intro">Airlytics turns public OpenSky ADS-B observations into deduplicated Parquet archives, watermark-closed aircraft sessions, tested DuckDB/dbt marts, and a real-time WebGL operations portal — running end to end on a developer machine.</p>
+          <p class="hero-intro">How Airlytics turns imperfect OpenSky ADS-B vectors into deduplicated Parquet archives, watermark-closed sessions, tested DuckDB marts, and a real-time WebGL portal — documented with verbatim records and real incident fixes.</p>
           <div class="hero-cta">
-            <a class="btn primary" href="#architecture">Explore Pipeline ↓</a>
-            <a class="btn" href="#gallery">View Portal Screenshots</a>
-            <a class="btn" href="technical-deep-dive.md">Technical Deep Dive</a>
+            <a class="btn primary" href="#clocks">Explore Two-Clock Model ↓</a>
+            <a class="btn" href="#trace">Inspect CES255 Trace</a>
+            <a class="btn" href="technical-deep-dive.md">Deep-Dive Notes</a>
           </div>
         </div>
         <div class="hero-plate grid-bg">
@@ -248,10 +242,10 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
             <circle cx="210" cy="95" r="32" fill="none" stroke="var(--border-subtle)" stroke-dasharray="2 4"/>
             <path d="M28 148 C100 50 185 45 255 104 S355 138 396 42" fill="none" stroke="var(--accent-blue)" stroke-width="2" stroke-dasharray="6 5"/>
             <path d="M42 44 C122 128 212 135 288 76 S355 56 392 142" fill="none" stroke="var(--telemetry-cyan)" stroke-width="1.6" stroke-dasharray="4 6" opacity=".8"/>
-            <circle cx="108" cy="76" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="116" y="70" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">EHAM</text>
-            <circle cx="210" cy="95" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="218" y="89" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">EDDF</text>
-            <circle cx="302" cy="118" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="310" y="112" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">LSZH</text>
-            <circle cx="352" cy="69" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="360" y="63" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">LFPG</text>
+            <circle cx="108" cy="76" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="68" y="65" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">EHAM</text>
+            <circle cx="210" cy="95" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="220" y="112" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">EDDF</text>
+            <circle cx="302" cy="118" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="288" y="140" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">LSZH</text>
+            <circle cx="352" cy="69" r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" stroke-width="2"/><text x="312" y="54" fill="var(--ink-secondary)" font-size="9.5" font-family="IBM Plex Mono,monospace">LFPG</text>
             <circle cx="170" cy="60" r="3.5" fill="var(--telemetry-cyan)"/>
             <circle cx="255" cy="104" r="3.5" fill="var(--telemetry-cyan)"/>
           </svg>
@@ -260,36 +254,37 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
       </div>
       <div class="facts">
         <div class="fact"><div class="label">Published Pings</div><div class="fact-v mono">75,693</div><div class="fact-s">99 live OpenSky cycles</div></div>
-        <div class="fact"><div class="label">Bronze Deduplicated</div><div class="fact-v mono">65,783</div><div class="fact-s">1,134 distinct ICAO24 (13.1% dedup)</div></div>
+        <div class="fact"><div class="label">Bronze Deduplicated</div><div class="fact-v mono">65,783</div><div class="fact-s">1,134 ICAO24 (13.1% dedup)</div></div>
         <div class="fact"><div class="label">Closed Sessions</div><div class="fact-v mono">34</div><div class="fact-s">15m gap + 10m watermark</div></div>
         <div class="fact"><div class="label">Airport Events</div><div class="fact-v mono">0</div><div class="fact-s">Withheld pending classifier</div></div>
       </div>
     </div>
   </section>
 
-  <section class="band" id="problem">
-    <div class="mast"><span class="eyebrow">01 / The Problem</span><h2>Position pings are moments, not analytics.</h2><p>A public ADS-B feed emits stateless snapshots. Turning those updates into trustworthy analytics requires explicit contracts for quality, event time, state, and cost.</p></div>
-    <div class="problem-grid">
-      <article class="card problem"><span class="eyebrow">01</span><h3>Decoupled Ingestion</h3><p>Poll OpenSky conservatively while buffering HTTP fetches behind Apache Kafka and a SQLite outbox.</p></article>
-      <article class="card problem"><span class="eyebrow">02</span><h3>Explicit Quality Gates</h3><p>Route malformed or out-of-range coordinates directly to deadletter-pings rather than polluting marts.</p></article>
-      <article class="card problem"><span class="eyebrow">03</span><h3>Two-Clock Sessionization</h3><p>Separate the 10-minute event-time watermark from the 15-minute inactivity session gap explicitly.</p></article>
-      <article class="card problem"><span class="eyebrow">04</span><h3>$0 Reproducibility</h3><p>Replace managed cloud stacks with Kafka KRaft, PySpark, Parquet, DuckDB, dbt Core, FastAPI, and React.</p></article>
+  <section class="band" id="clocks">
+    <div class="mast"><span class="eyebrow">01 / Stream Semantics</span><h2>Two clocks govern every closed session.</h2><p>A 10-minute event-time watermark bounds late arrivals; a 15-minute inactivity gap closes an aircraft activity window. Toggle scenarios to trace Spark's exact behavior.</p></div>
+    <div class="card" style="overflow:hidden">
+      <div class="card-head"><div class="tabs" id="clockTabs"></div><span class="badge cyan" id="clockBadge"></span></div>
+      <div style="padding:24px">
+        <svg id="clockSvg" viewBox="0 0 680 120" style="width:100%;display:block" role="img" aria-label="Interactive two-clock watermark timeline"></svg>
+        <p id="clockSummary" style="margin:14px 0 0;padding-top:14px;border-top:1px solid var(--border-subtle);font-size:13px;color:var(--ink-secondary)"></p>
+      </div>
     </div>
   </section>
 
   <section class="band" id="architecture">
-    <div class="mast"><span class="eyebrow">02 / System Architecture</span><h2>Trace one observation end to end.</h2><p>Select any stage to inspect its input, output, contract, and failure mode across the active local stack.</p></div>
+    <div class="mast"><span class="eyebrow">02 / Architecture Walkthrough</span><h2>Trace one observation end to end.</h2><p>Select any stage to inspect its input, output, contract, and failure mode across the active local stack.</p></div>
     <div class="card" style="overflow:hidden">
-      <div class="card-head"><strong style="font-size:13px">Active Local Pipeline (7 Stages)</strong><span class="badge healthy"><span class="dot"></span>Verified in CI &amp; Live Run</span></div>
+      <div class="card-head"><strong style="font-size:13px">Active Local Pipeline (7 Stages)</strong><span class="badge healthy"><span class="dot"></span>CI Run 51629225556 Green</span></div>
       <div class="stage-row" id="stageRow"></div>
       <div class="stage-detail" id="stageDetail" aria-live="polite"></div>
     </div>
   </section>
 
-  <section class="band" id="contracts">
-    <div class="mast"><span class="eyebrow">03 / Data Contracts</span><h2>How one record evolves across layers.</h2><p>Field shapes modeled on the real <code>CES255</code> (<code>781eb8</code>) observation captured on 2026-12-24 UTC.</p></div>
+  <section class="band" id="trace">
+    <div class="mast"><span class="eyebrow">03 / Verbatim Record Trace</span><h2>One real aircraft across every storage layer.</h2><p>Actual <code>CES255</code> (<code>781eb8</code>) records queried from local Bronze Parquet, Silver Parquet, and DuckDB — plus the verbatim dbt SQL contract.</p></div>
     <div class="two-col">
-      <div class="card" style="padding:20px;display:flex;flex-direction:column;justify-content:space-between;gap:18px">
+      <div class="card" style="padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:18px">
         <div>
           <div class="tabs" id="layerTabs"></div>
           <h3 id="layerTitle" style="font-size:16px;margin-top:18px"></h3>
@@ -297,23 +292,45 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
         </div>
         <div class="rule-l" id="layerCallout" style="background:var(--bg-card-head);padding:11px 14px;font-size:12px;color:var(--ink-secondary)"></div>
       </div>
-      <div class="card" style="padding:20px">
+      <div class="card" style="padding:22px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-          <span class="label">Record Shape</span>
+          <span class="label">Queried Local Output</span>
           <span class="badge neutral" id="layerTag"></span>
         </div>
         <pre class="code" id="layerCode"></pre>
-        <div class="mono" style="font-size:10px;color:var(--status-warning);margin-top:10px">SHAPED FROM REAL 2026-12-24 CES255 RECORD · MESSAGE_ID ABBREVIATED</div>
+        <div class="mono" style="font-size:10px;color:var(--status-healthy);margin-top:10px">VERBATIM 2026-12-24 RECORD FROM LOCAL PARQUET &amp; DUCKDB</div>
       </div>
     </div>
   </section>
 
-  <section class="band" id="analytics">
-    <div class="mast"><span class="eyebrow">04 / Measured Evidence</span><h2>Real DuckDB output from <code>fact_route_agg</code>.</h2><p>Loaded dynamically from <code>generated/activity.json</code> (exported via <code>scripts/export_case_study_data.py</code>) — never invented when absent.</p></div>
+  <section class="band" id="incidents">
+    <div class="mast"><span class="eyebrow">04 / Incidents &amp; Fixes</span><h2>What actually broke — and how we fixed it.</h2><p>Real defects caught during live runs and visual QA rather than theoretical engineering claims.</p></div>
+    <div class="inc-grid">
+      <article class="card inc-card">
+        <div><div class="inc-head"><span class="eyebrow">INC-01</span><span class="mono" style="font-size:10.5px;color:var(--ink-muted)">ingest/kafka_producer.py</span></div><h3>Async Kafka writes counted before broker ACK</h3><p><strong>Symptom:</strong> Failed <code>send()</code> futures could silently clear pending SQLite outbox rows.</p></div>
+        <p class="rule-l" style="margin:0;color:var(--ink-secondary)"><strong>Fix:</strong> Awaits <code>future.get(timeout=...)</code> after <code>flush()</code> before acknowledging delivery; covered by unit test.</p>
+      </article>
+      <article class="card inc-card">
+        <div><div class="inc-head"><span class="eyebrow">INC-02</span><span class="mono" style="font-size:10.5px;color:var(--ink-muted)">dbt_airlytics/tests/assert_airspace_freshness.sql</span></div><h3>UTC vs IST freshness false alarm (+330 min)</h3><p><strong>Symptom:</strong> 8.7s-fresh Bronze data failed dbt freshness comparing naive UTC to local IST time.</p></div>
+        <p class="rule-l" style="margin:0;color:var(--ink-secondary)"><strong>Fix:</strong> Anchored comparison to <code>current_timestamp AT TIME ZONE 'UTC'</code>.</p>
+      </article>
+      <article class="card inc-card">
+        <div><div class="inc-head"><span class="eyebrow">INC-03</span><span class="mono" style="font-size:10.5px;color:var(--ink-muted)">AirspacePage / OverviewMapPreview / AirportsPage</span></div><h3>MapLibre v6 blocked all live aircraft markers</h3><p><strong>Symptom:</strong> 456 shown aircraft appeared in counters while 0 icons rendered on the map canvas.</p></div>
+        <p class="rule-l" style="margin:0;color:var(--ink-secondary)"><strong>Fix:</strong> Replaced <code>map.isStyleLoaded()</code> (false while tiles stream) with explicit <code>styleReadyRef</code>.</p>
+      </article>
+      <article class="card inc-card">
+        <div><div class="inc-head"><span class="eyebrow">INC-04</span><span class="mono" style="font-size:10.5px;color:var(--ink-muted)">ingest/poller.py &amp; snapshot_service.py</span></div><h3>Final-attempt sleep caused &gt;10s API timeouts on 429</h3><p><strong>Symptom:</strong> Poller slept after its final failed retry, blocking <code>/api/v1/overview</code> during quota limits.</p></div>
+        <p class="rule-l" style="margin:0;color:var(--ink-secondary)"><strong>Fix:</strong> Skipped post-final-attempt sleep, set <code>max_retries=1</code> + <code>45s</code> cooldown → <code>1,288 ms</code> fail-fast response.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="band" id="evidence">
+    <div class="mast"><span class="eyebrow">05 / Measured Evidence</span><h2>Real DuckDB output from <code>fact_route_agg</code>.</h2><p>Loaded dynamically from <code>generated/activity.json</code> (exported via <code>scripts/export_case_study_data.py</code>) — never invented when absent.</p></div>
     <div class="chart-grid">
       <div class="card" style="overflow:hidden">
         <div class="card-head"><div><strong style="font-size:13px">Daily Closed Sessions</strong><div class="mono" id="chartSub" style="font-size:10px;color:var(--ink-muted)">Waiting for export…</div></div><span class="badge warning" id="chartBadge">Not Loaded</span></div>
-        <div style="padding:18px">
+        <div style="padding:20px">
           <div id="chartEmpty" style="min-height:185px;display:grid;place-items:center;text-align:center;color:var(--ink-muted);font-size:12.5px"><div>Run <code>python scripts/export_case_study_data.py</code> and serve over HTTP to load local DuckDB rows.</div></div>
           <svg id="chartSvg" viewBox="0 0 640 220" style="width:100%;height:auto;display:block" hidden role="img" aria-label="Daily closed sessions from DuckDB"></svg>
         </div>
@@ -330,55 +347,29 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
         <div class="mono" id="mSource" style="font-size:10px;color:var(--ink-muted);margin-top:12px">Source: local DuckDB / dbt mart export.</div>
       </div>
     </div>
-  </section>
-
-  <section class="band" id="gallery">
-    <div class="mast"><span class="eyebrow">05 / Product Evidence</span><h2>Captured portal screens.</h2><p>Real screenshots from the React + MapLibre GL JS + Apache ECharts portal connected to the local FastAPI backend and DuckDB marts.</p></div>
-    <div class="shot-grid">
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/overview-light.png" alt="Airlytics Overview dashboard"></div><div class="shot-body"><b>01 · Airspace Operations</b><p>Core KPIs, Western Europe map preview, live pipeline health, and distributions.</p></div></article>
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/airspace-light.png" alt="Airlytics Live Airspace MapLibre Explorer"></div><div class="shot-body"><b>02 · Live Airspace Explorer</b><p>456 live aircraft plotted with MapLibre GL JS headings, airports, and filters.</p></div></article>
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/analytics-light.png" alt="Airlytics Traffic Analytics ECharts"></div><div class="shot-body"><b>03 · Traffic Analytics</b><p>Airborne speed-altitude scatter, density grid, and DuckDB session charts.</p></div></article>
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/airports-light.png" alt="Airlytics Airport Intelligence"></div><div class="shot-body"><b>04 · Airport Intelligence</b><p>15 verified reference hubs from CSV — zero inferred arrivals or departures.</p></div></article>
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/pipeline-light.png" alt="Airlytics Pipeline Monitor"></div><div class="shot-body"><b>05 · Pipeline Monitor</b><p>Real Kafka end offsets, Spark heartbeat lag, Parquet counts, and DuckDB marts.</p></div></article>
-      <article class="card shot"><div class="shot-img"><img src="../docs/assets/overview-dark.png" alt="Airlytics dark mode monograph"></div><div class="shot-body"><b>06 · Dedicated Dark Theme</b><p>Slate-charcoal dark system with Carto Dark Matter basemap and cyan telemetry.</p></div></article>
-    </div>
-  </section>
-
-  <section class="band" id="decisions">
-    <div class="mast"><span class="eyebrow">06 / Design Decisions</span><h2>Every choice carries an engineering trade-off.</h2></div>
-    <div class="card table-wrap">
-      <table>
-        <thead><tr><th>Component</th><th>Why Chosen</th><th>Trade-Off / Boundary</th></tr></thead>
-        <tbody>
-          <tr><td>Apache Kafka (KRaft)</td><td>Exposes real topics, keys, offsets, consumer lag, and DLQ locally without ZooKeeper.</td><td>Single local broker offers no HA or multi-node replication.</td></tr>
-          <tr><td>PySpark 3.5 Streaming</td><td>Handles event-time watermarks, stateful 15-min session windows, and Snappy Parquet output.</td><td>Heavier JVM memory footprint than a single-process consumer.</td></tr>
-          <tr><td>SQLite Outbox</td><td>Tracks 3-miss visibility changes and unconfirmed Kafka writes across restarts.</td><td>Local embedded file; not designed for concurrent multi-writer scale.</td></tr>
-          <tr><td>Parquet + DuckDB + dbt</td><td>Columnar local storage paired with analytical SQL and automated schema/freshness tests.</td><td>Embedded OLAP; small Parquet files require periodic compaction.</td></tr>
-          <tr><td>FastAPI + React/MapLibre</td><td>Typed REST contracts, TTL cache, fail-fast HTTP 429 cooldowns, WebGL maps, ECharts.</td><td>Relies on public Carto tiles for basemap styling when online.</td></tr>
-        </tbody>
-      </table>
+    <div class="shot-grid" style="margin-top:20px">
+      <article class="card shot"><div class="shot-img"><img src="../docs/assets/airspace-light.png" alt="Live Airspace Explorer showing 456 real aircraft"></div><div class="shot-body"><b>Live Airspace Explorer (2026-12-24 06:08 UTC)</b><p>456 real aircraft plotted with heading vectors, verified airport circles, and viewport filters.</p></div></article>
+      <article class="card shot"><div class="shot-img"><img src="../docs/assets/pipeline-light.png" alt="Pipeline Monitor reporting honest runtime probes"></div><div class="shot-body"><b>Pipeline Monitor (Real Runtime Probes)</b><p>Reports OpenSky HTTP 429 offline honestly alongside healthy Kafka, Spark, Parquet, and DuckDB stages.</p></div></article>
     </div>
   </section>
 
   <section class="band" id="boundaries">
-    <div class="mast"><span class="eyebrow">07 / Evidence &amp; Limits</span><h2>Be honest about what is proven.</h2></div>
+    <div class="mast"><span class="eyebrow">06 / Evidence &amp; Limits</span><h2>Be honest about what is proven.</h2></div>
     <div class="boundary-grid">
       <article class="card" style="padding:20px">
         <span class="badge healthy"><span class="dot"></span>Verified Today</span>
         <ul class="boundary-list">
           <li><span class="tick">✓</span><span>99 live OpenSky cycles published (75,693 raw pings; 06:19 UTC quota limit observed)</span></li>
           <li><span class="tick">✓</span><span>65,783 deduplicated Bronze rows across 1,134 ICAO24 aircraft (13.1% dedup ratio)</span></li>
-          <li><span class="tick">✓</span><span>34 watermark-closed Silver sessions materialized in DuckDB fact_flight_leg &amp; fact_route_agg</span></li>
-          <li><span class="tick">✓</span><span>15 reference airports seeded via dbt_airlytics/seeds/airports.csv</span></li>
-          <li><span class="tick">✓</span><span>Kafka producer awaits send futures before acknowledging SQLite outbox rows</span></li>
-          <li><span class="tick">✓</span><span>API fails fast on HTTP 429 (1.29s vs &gt;10s timeout) with zero synthetic substitution</span></li>
-          <li><span class="tick">✓</span><span>GitHub Actions CI passes Kafka → Spark → dbt, API tests, Vite build, and Playwright E2E</span></li>
+          <li><span class="tick">✓</span><span>34 watermark-closed Silver sessions in DuckDB <code>fact_flight_leg</code> &amp; <code>fact_route_agg</code></span></li>
+          <li><span class="tick">✓</span><span>15 reference airports seeded via <code>dbt_airlytics/seeds/airports.csv</code></span></li>
+          <li><span class="tick">✓</span><span>GitHub Actions run <code>51629225556</code> green across Kafka → Spark → dbt, API &amp; E2E</span></li>
         </ul>
       </article>
       <article class="card" style="padding:20px">
         <span class="badge warning"><span class="dot"></span>Not Claimed Yet</span>
         <ul class="boundary-list">
-          <li><span class="warn">!</span><span>Confirmed takeoffs, landings, or congestion (fact_airport_event stays 0 rows)</span></li>
+          <li><span class="warn">!</span><span>Confirmed takeoffs, landings, or congestion (<code>fact_airport_event</code> stays 0 rows)</span></li>
           <li><span class="warn">!</span><span>Origin–destination route reconstruction from ADS-B vectors alone</span></li>
           <li><span class="warn">!</span><span>High availability, multi-user auth, or production SLA guarantees</span></li>
           <li><span class="warn">!</span><span>End-to-end exactly-once semantics across retries and checkpoint resets</span></li>
@@ -386,11 +377,11 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
         </ul>
       </article>
     </div>
-    <div class="callout"><strong>Naming &amp; legacy boundary:</strong> <code>fact_route_agg</code> preserves its historical name for compatibility, but aggregates sessions by date, callsign, and origin country — not airport-to-airport routes. Legacy GCP directories (<code>infra/</code>, <code>dataflow/</code>, <code>dataform/</code>, <code>sql/</code>) and the prototype Streamlit app (<code>dashboard/</code>) remain for reference only.</div>
+    <div class="callout"><strong>Naming &amp; legacy boundary:</strong> <code>fact_route_agg</code> keeps its historical name for compatibility, but aggregates sessions by date, callsign, and origin country — not airport-to-airport routes. Legacy GCP assets (<code>infra/</code>, <code>dataflow/</code>, <code>dataform/</code>, <code>sql/</code>) and the prototype Streamlit UI (<code>dashboard/</code>) remain for reference only.</div>
   </section>
 
   <section class="band" id="references">
-    <div class="mast"><span class="eyebrow">08 / References</span><h2>Primary source documentation.</h2></div>
+    <div class="mast"><span class="eyebrow">07 / References</span><h2>Primary source documentation.</h2></div>
     <div class="refs">
       <a class="card ref" href="https://openskynetwork.github.io/opensky-api/rest.html" target="_blank" rel="noreferrer"><strong>OpenSky REST API ↗</strong><small>State-vector fields, timestamps, nullability &amp; credit limits.</small></a>
       <a class="card ref" href="https://spark.apache.org/docs/3.5.7/structured-streaming-programming-guide.html" target="_blank" rel="noreferrer"><strong>PySpark 3.5 Streaming ↗</strong><small>Event time, watermarks, deduplication &amp; session windows.</small></a>
@@ -415,19 +406,61 @@ footer{margin-top:34px;border-top:1px solid var(--border-subtle);background:var(
 
 <script>
 const themeBtn=document.getElementById("themeBtn");
-function syncThemeLabel(){themeBtn.textContent=document.documentElement.getAttribute("data-theme")==="dark"?"Light":"Dark";}
-syncThemeLabel();
+function syncTheme(){themeBtn.textContent=document.documentElement.getAttribute("data-theme")==="dark"?"Light":"Dark";}
+syncTheme();
 themeBtn.addEventListener("click",()=>{
   const next=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";
   document.documentElement.setAttribute("data-theme",next);
   try{localStorage.setItem("airlytics.theme",next);}catch(e){}
-  syncThemeLabel();
+  syncTheme();
 });
+window.addEventListener("scroll",()=>{
+  const h=document.documentElement;
+  const pct=h.scrollHeight>h.clientHeight?(h.scrollTop/(h.scrollHeight-h.clientHeight))*100:0;
+  document.getElementById("progressBar").style.width=pct+"%";
+},{passive:true});
 
+// Two-clock interactive timeline
+const scenarios=[
+  {id:"active",label:"1. Active Session",badge:"Open in state (0 rows)",tone:"cyan",wm:0,closed:false,summary:"Aircraft reports pings at t+0m, t+4m, and t+9m. Watermark trails max event time by 10m, so the session stays open inside Spark state.",pings:[[0,"t+0m","kept"],[4,"t+4m","kept"],[9,"t+9m","kept"]]},
+  {id:"late-ok",label:"2. Late (Accepted)",badge:"Accepted & merged",tone:"healthy",wm:4,closed:false,summary:"A delayed ping from t+6m arrives while max event time is t+14m (watermark at t+4m). Because 6 ≥ 4, Spark merges it into the open session.",pings:[[0,"t+0m","kept"],[6,"late t+6m","ok"],[14,"t+14m","kept"]]},
+  {id:"late-drop",label:"3. Late (Dropped)",badge:"Dropped past watermark",tone:"warning",wm:10,closed:false,summary:"A delayed ping from t+3m arrives after max event time reaches t+20m (watermark at t+10m). Because 3 < 10, Spark drops it to keep state bounded.",pings:[[3,"t+3m","drop"],[12,"t+12m","kept"],[20,"t+20m","kept"]]},
+  {id:"closed",label:"4. Window Closed",badge:"Emitted to Silver Parquet",tone:"info",wm:24,closed:true,summary:"After the last ping at t+9m, silence exceeds 15m. Once stream watermark crosses t+24m, Silver emits the closed session row.",pings:[[0,"t+0m","kept"],[4,"t+4m","kept"],[9,"end t+9m","kept"]]}
+];
+const sx=m=>40+(m/30)*600, clockTabs=document.getElementById("clockTabs"), clockSvg=document.getElementById("clockSvg");
+function renderClock(id){
+  const sc=scenarios.find(s=>s.id===id)||scenarios[3];
+  clockTabs.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.id===sc.id));
+  document.getElementById("clockBadge").className="badge "+sc.tone;
+  document.getElementById("clockBadge").textContent=sc.badge;
+  document.getElementById("clockSummary").textContent=sc.summary;
+  const ns="http://www.w3.org/2000/svg"; clockSvg.innerHTML="";
+  const add=(t,a,txt)=>{const n=document.createElementNS(ns,t);Object.entries(a||{}).forEach(([k,v])=>n.setAttribute(k,v));if(txt!==undefined)n.textContent=txt;clockSvg.appendChild(n);};
+  if(sc.closed){
+    add("rect",{x:sx(9),y:44,width:sx(24)-sx(9),height:32,fill:"var(--accent-blue-soft)",stroke:"var(--accent-blue)","stroke-dasharray":"4 3",rx:2});
+    add("text",{x:(sx(9)+sx(24))/2,y:64,"text-anchor":"middle",fill:"var(--accent-blue)","font-size":"10","font-family":"IBM Plex Mono,monospace"},"15m inactivity gap");
+  }
+  add("line",{x1:40,y1:76,x2:640,y2:76,stroke:"var(--border-strong)","stroke-width":"1.5"});
+  [0,5,10,15,20,25,30].forEach(t=>{
+    add("line",{x1:sx(t),y1:72,x2:sx(t),y2:82,stroke:"var(--border-strong)"});
+    add("text",{x:sx(t),y:98,"text-anchor":"middle",fill:"var(--ink-muted)","font-size":"10","font-family":"IBM Plex Mono,monospace"},"t+"+t+"m");
+  });
+  add("line",{x1:sx(sc.wm),y1:16,x2:sx(sc.wm),y2:82,stroke:"var(--status-warning)","stroke-width":"2","stroke-dasharray":"4 3"});
+  add("text",{x:Math.min(620,Math.max(85,sx(sc.wm))),y:12,"text-anchor":"middle",fill:"var(--status-warning)","font-size":"10","font-weight":"600","font-family":"IBM Plex Mono,monospace"},"WATERMARK t+"+sc.wm+"m");
+  sc.pings.forEach(([m,lbl,st])=>{
+    const fill=st==="drop"?"var(--status-critical)":st==="ok"?"var(--status-healthy)":"var(--telemetry-cyan)";
+    add("circle",{cx:sx(m),cy:60,r:"6",fill,stroke:"var(--bg-surface)","stroke-width":"2"});
+    add("text",{x:sx(m),y:34,"text-anchor":"middle",fill,"font-size":"9.5","font-family":"IBM Plex Mono,monospace","font-weight":"500"},lbl);
+  });
+}
+scenarios.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="tab";b.dataset.id=s.id;b.textContent=s.label;b.addEventListener("click",()=>renderClock(s.id));clockTabs.appendChild(b);});
+renderClock("closed");
+
+// Pipeline stages
 const stages=[
   {n:"01",s:"OpenSky API",sub:"ADS-B REST",t:"OpenSky REST API",d:"External state-vector feed polled over HTTPS with bounding-box filtering and explicit HTTP 429 cooldown handling.",io:"BBox query → positional JSON arrays",c:"Anonymous: 10s resolution; nullable altitude & callsign.",f:"HTTP 429 surfaces honestly as unavailable — zero synthetic substitution."},
   {n:"02",s:"Python / SQLite",sub:"Normalize & diff",t:"Snapshot Comparator & Outbox",d:"Validates coordinates, diffs ICAO24 membership across 3 consecutive snapshots, and persists pending events in SQLite.",io:"JSON response → normalized pings + events + DLQ",c:"3-miss disappearance threshold persisted locally.",f:"Malformed pings route to deadletter-pings; failed ACKs remain pending."},
-  {n:"03",s:"Apache Kafka",sub:"KRaft broker",t:"Apache Kafka (KRaft)",d:"3-partition local topic buffer decoupling ingestion from stream compute, keyed by lowercase ICAO24.",io:"Normalized messages → ordered partition log",c:"Producer awaits future.get() before marking outbox delivered.",f:"Single local broker is not HA; inspected on :8080."},
+  {n:"03",s:"Apache Kafka",sub:"3.9 KRaft",t:"Apache Kafka 3.9 (KRaft)",d:"3-partition local topic buffer decoupling ingestion from stream compute, keyed by lowercase ICAO24.",io:"Normalized messages → ordered partition log",c:"Producer awaits future.get() before marking outbox delivered.",f:"Single local broker is not HA; inspected on :8080."},
   {n:"04",s:"PySpark 3.5",sub:"Sessionize",t:"PySpark Structured Streaming",d:"Deduplicates pings, applies a 10-minute event-time watermark, and closes 15-minute inactivity sessions.",io:"raw-flight-pings → pings + closed sessions",c:"Writes atomic spark_heartbeat.json every 10s.",f:"Keep checkpoint directories stable across restarts."},
   {n:"05",s:"Bronze Lake",sub:"Snappy Parquet",t:"Bronze Parquet Lake",d:"Immutable columnar store of accepted ADS-B pings powering DuckDB replay and completeness checks.",io:"Validated pings → data/bronze/flight-pings",c:"Separates event_timestamp from ingest_timestamp.",f:"Small Parquet files accumulate during long runs."},
   {n:"06",s:"Silver Sessions",sub:"Watermark-closed",t:"Silver Closed Sessions",d:"Bounded aircraft activity windows emitted once a 15-min gap plus 10-min watermark elapses.",io:"Stateful windows → data/silver/aircraft-sessions",c:"Observed activity — not a verified O/D flight leg.",f:"Recent flights stay open in state until watermark advances."},
@@ -439,20 +472,15 @@ function renderStage(idx){
   const s=stages[idx];
   stageDetail.innerHTML=`<div><div style="display:flex;align-items:center;gap:8px"><span class="eyebrow">${s.n}</span><h3>${s.t}</h3></div><p>${s.d}</p></div><div><div class="label">Input → Output</div><p class="mono" style="font-size:11.5px;color:var(--ink-primary)">${s.io}</p><div class="label" style="margin-top:12px">Contract</div><p style="font-size:12px">${s.c}</p></div><div><div class="label">Failure Mode &amp; Boundary</div><p class="rule-l" style="font-size:12px">${s.f}</p></div>`;
 }
-stages.forEach((s,i)=>{
-  const b=document.createElement("button");
-  b.type="button";b.className="stage-btn";
-  b.innerHTML=`<span class="eyebrow">${s.n}</span><b>${s.s}</b><small>${s.sub}</small>`;
-  b.addEventListener("click",()=>renderStage(i));
-  stageRow.appendChild(b);
-});
+stages.forEach((s,i)=>{const b=document.createElement("button");b.type="button";b.className="stage-btn";b.innerHTML=`<span class="eyebrow">${s.n}</span><b>${s.s}</b><small>${s.sub}</small>`;b.addEventListener("click",()=>renderStage(i));stageRow.appendChild(b);});
 renderStage(3);
 
+// Verbatim CES255 record trace + SQL
 const layers={
-  source:{label:"Source Vector",title:"1. Raw OpenSky State Vector",desc:"Point-in-time transponder report delivered as a positional JSON array with no origin airport, destination, or journey boundary.",callout:"event_timestamp (time_position) is stored separately from ingest_timestamp so pipeline lag never corrupts flight time.",tag:"OPENSKY / JSON",code:`{\n  "icao24": "781eb8",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "latitude": 47.4548,\n  "longitude": 8.5448,\n  "baro_altitude_m": 304.8,\n  "velocity_ms": 72.51,\n  "on_ground": true,\n  "event_timestamp": "2026-12-24T05:47:41+00:00"\n}`},
-  bronze:{label:"Bronze Ping",title:"2. Deduplicated Bronze Parquet Row",desc:"Validated and deduplicated by PySpark on (icao24, event_timestamp, latitude, longitude) before Snappy Parquet storage.",callout:"Invalid or out-of-range coordinates route explicitly to deadletter-pings with a structured reason.",tag:"BRONZE / PARQUET",code:`{\n  "message_id": "d84c91f2-...",\n  "icao24": "781eb8",\n  "callsign": "CES255",\n  "latitude": 47.4548,\n  "longitude": 8.5448,\n  "baro_altitude_m": 304.8,\n  "vertical_rate_ms": -1.3,\n  "event_timestamp": "2026-12-24T05:47:41+00:00",\n  "ingest_timestamp": "2026-12-24T05:48:02+00:00"\n}`},
-  silver:{label:"Silver Session",title:"3. Watermark-Closed Silver Session",desc:"Bounded activity window generated by Spark using a 15-minute inactivity gap closed by a 10-minute event-time watermark.",callout:"Newly observed aircraft stay inside Spark state until ~25+ minutes have elapsed past their last report.",tag:"SILVER / PARQUET",code:`{\n  "flight_leg_id": "08dde7b0ccf15011fe0bfddc6610690d",\n  "icao24": "781eb8",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "session_start": "2026-12-24 05:47:41",\n  "session_end": "2026-12-24 05:47:41",\n  "duration_minutes": 0.0,\n  "ping_count": 1,\n  "max_altitude_m": 304.8,\n  "avg_velocity_ms": 72.5\n}`},
-  mart:{label:"dbt Mart",title:"4. Curated DuckDB Activity Mart",desc:"dbt Core materializes daily callsign/country totals from closed Silver sessions and enforces non-null, uniqueness, and UTC freshness tests.",callout:"Retains name fact_route_agg for compatibility; strictly reports daily callsign activity — not O/D routes.",tag:"DUCKDB / DBT MART",code:`{\n  "operating_date": "2026-12-24",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "session_count": 1,\n  "observed_ping_count": 1,\n  "avg_session_minutes": 0.0,\n  "source": "main_marts.fact_route_agg"\n}`}
+  bronze:{label:"Bronze Parquet",title:"1. Verbatim Bronze Row (CES255)",desc:"Actual row queried from data/bronze/flight-pings. Notice event_timestamp (05:47:41) precedes ingest_timestamp (05:55:02) by 7m 21s.",callout:"Spark deduplicates on (icao24, event_timestamp, latitude, longitude), removing 9,910 duplicate pings across the 2026-12-24 run (13.1% dedup).",tag:"BRONZE / VERBATIM",code:`{\n  "message_id": "bd3e1612-8b3a-482e-a54e-8c23588aec2e",\n  "ingest_timestamp": "2026-12-24T05:55:02.018578+00:00",\n  "event_timestamp": "2026-12-24T05:47:41+00:00",\n  "icao24": "781eb8",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "latitude": 47.4548,\n  "longitude": 8.5448,\n  "baro_altitude": 304.8,\n  "geo_altitude": null,\n  "velocity": 72.51,\n  "true_track": 335.25,\n  "vertical_rate": -1.3,\n  "on_ground": true,\n  "squawk": "1000",\n  "position_source": 0\n}`},
+  silver:{label:"Silver Session",title:"2. Verbatim Silver Session (CES255)",desc:"Actual row written to data/silver/aircraft-sessions once the 15-min inactivity gap plus 10-min watermark closed past 05:47:41 UTC.",callout:"Single-ping sessions legitimately report duration_minutes: 0.0 — evidence of a brief observation window, not a fabricated flight.",tag:"SILVER / VERBATIM",code:`{\n  "flight_leg_id": "08dde7b0ccf15011fe0bfddc6610690d",\n  "icao24": "781eb8",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "session_start": "2026-12-24 05:47:41",\n  "session_end": "2026-12-24 05:47:41",\n  "duration_minutes": 0.0,\n  "ping_count": 1,\n  "max_altitude_m": 304.8,\n  "avg_velocity_ms": 72.5\n}`},
+  mart:{label:"dbt Mart",title:"3. Verbatim DuckDB Mart Row (fact_route_agg)",desc:"Actual row materialized in main_marts.fact_route_agg after running dbt build against local Parquet outputs.",callout:"Retains historical name fact_route_agg for compatibility; aggregates daily callsign/country activity — not O/D routes.",tag:"DUCKDB / VERBATIM",code:`{\n  "operating_date": "2026-12-24",\n  "callsign": "CES255",\n  "origin_country": "China",\n  "session_count": 1,\n  "avg_session_minutes": 0.0,\n  "avg_speed_mps": 72.5,\n  "max_altitude_m": 304.8,\n  "observed_ping_count": 1\n}`},
+  sql:{label:"dbt SQL Contract",title:"4. Exact SQL Boundary (fact_route_agg.sql)",desc:"Spark owns stateful event-time sessionization. dbt aggregates only closed Silver sessions and enforces 14 automated data tests.",callout:"Separating streaming state from SQL aggregations keeps restarts and backfills deterministic.",tag:"DBT / SQL",code:`SELECT\n    CAST(session_start AS DATE) AS operating_date,\n    COALESCE(callsign, 'UNKNOWN') AS callsign,\n    origin_country,\n    COUNT(*) AS session_count,\n    ROUND(AVG(duration_minutes), 1) AS avg_session_minutes,\n    ROUND(AVG(avg_velocity_ms), 1) AS avg_speed_mps,\n    MAX(max_altitude_m) AS max_altitude_m,\n    SUM(ping_count) AS observed_ping_count\nFROM {{ ref('fact_flight_leg') }}\nGROUP BY operating_date, callsign, origin_country`}
 };
 const tabsEl=document.getElementById("layerTabs");
 function renderLayer(key){
@@ -464,22 +492,17 @@ function renderLayer(key){
   document.getElementById("layerTag").textContent=l.tag;
   document.getElementById("layerCode").textContent=l.code;
 }
-Object.entries(layers).forEach(([k,l])=>{
-  const b=document.createElement("button");b.type="button";b.className="tab";b.dataset.k=k;b.textContent=l.label;
-  b.addEventListener("click",()=>renderLayer(k));tabsEl.appendChild(b);
-});
-renderLayer("silver");
+Object.entries(layers).forEach(([k,l])=>{const b=document.createElement("button");b.type="button";b.className="tab";b.dataset.k=k;b.textContent=l.label;b.addEventListener("click",()=>renderLayer(k));tabsEl.appendChild(b);});
+renderLayer("bronze");
 
-// Load genuine DuckDB export when available over HTTP
+// DuckDB export loader
 fetch("generated/activity.json").then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
   const rows=Array.isArray(data.daily_activity)?data.daily_activity:[];
   if(!rows.length)throw Error();
-  const svg=document.getElementById("chartSvg");
-  const ns="http://www.w3.org/2000/svg";
+  const svg=document.getElementById("chartSvg"),ns="http://www.w3.org/2000/svg";
   const add=(t,a,txt)=>{const n=document.createElementNS(ns,t);Object.entries(a||{}).forEach(([k,v])=>n.setAttribute(k,v));if(txt!==undefined)n.textContent=txt;svg.appendChild(n);};
   const W=640,H=220,L=46,R=20,T=18,B=36,pw=W-L-R,ph=H-T-B;
-  const max=Math.max(1,...rows.map(r=>Number(r.session_count)||0));
-  const ceil=Math.ceil(max/10)*10||10;
+  const max=Math.max(1,...rows.map(r=>Number(r.session_count)||0)),ceil=Math.ceil(max/10)*10||10;
   for(let k=0;k<=4;k++){
     const y=T+ph*k/4,v=Math.round(ceil*(4-k)/4);
     add("line",{x1:L,y1:y,x2:W-R,y2:y,stroke:"var(--border-subtle)","stroke-dasharray":"3 4"});
@@ -493,10 +516,8 @@ fetch("generated/activity.json").then(r=>{if(!r.ok)throw Error();return r.json()
     add("text",{x:x+w/2,y:H-12,fill:"var(--ink-muted)","font-size":"10","text-anchor":"middle","font-family":"IBM Plex Mono,monospace"},r.activity_date);
     add("text",{x:x+w/2,y:y-5,fill:"var(--ink-primary)","font-size":"10.5","text-anchor":"middle","font-family":"IBM Plex Mono,monospace"},v);
   });
-  svg.hidden=false;
-  document.getElementById("chartEmpty").hidden=true;
-  const badge=document.getElementById("chartBadge");
-  badge.className="badge healthy";badge.textContent="Local Mart Loaded";
+  svg.removeAttribute("hidden");document.getElementById("chartEmpty").hidden=true;
+  const badge=document.getElementById("chartBadge");badge.className="badge healthy";badge.textContent="Local Mart Loaded";
   document.getElementById("chartSub").textContent=`${rows.length} operating date(s) · exported ${(data.generated_at||"").slice(0,19).replace("T"," ")} UTC`;
   document.getElementById("mSessions").textContent=rows.reduce((a,r)=>a+(+r.session_count||0),0).toLocaleString();
   document.getElementById("mCalls").textContent=Math.max(0,...rows.map(r=>+r.distinct_callsigns||0)).toLocaleString();

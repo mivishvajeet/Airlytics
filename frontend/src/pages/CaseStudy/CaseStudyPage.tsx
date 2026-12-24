@@ -70,7 +70,7 @@ const STAGE_SPECS: StageSpec[] = [
     id: "kafka",
     num: "03",
     short: "Apache Kafka",
-    title: "Apache Kafka (KRaft)",
+    title: "Apache Kafka 3.9 (KRaft)",
     subtitle: "3-partition event buffer",
     description:
       "Decouples ingestion from stream processing using durable local topics keyed by lowercase ICAO24 hex address.",
@@ -133,8 +133,78 @@ const STAGE_SPECS: StageSpec[] = [
   },
 ];
 
+interface ClockScenario {
+  id: string;
+  label: string;
+  summary: string;
+  outcome: string;
+  outcomeTone: BadgeTone;
+  watermarkMin: number;
+  pings: { min: number; label: string; status: "kept" | "late-kept" | "dropped" }[];
+  sessionClosed: boolean;
+}
+
+const CLOCK_SCENARIOS: ClockScenario[] = [
+  {
+    id: "in-order",
+    label: "1. Active Session",
+    summary: "Aircraft reports pings at t=0, t=4, and t=9. The watermark trails the max event time by 10 minutes, so the session stays open in Spark state.",
+    outcome: "Open in state (0 rows emitted)",
+    outcomeTone: "cyan",
+    watermarkMin: 0,
+    pings: [
+      { min: 0, label: "t+0m", status: "kept" },
+      { min: 4, label: "t+4m", status: "kept" },
+      { min: 9, label: "t+9m", status: "kept" },
+    ],
+    sessionClosed: false,
+  },
+  {
+    id: "late-ok",
+    label: "2. Late (Accepted)",
+    summary: "A delayed ping from t=6 arrives when max event time is t=14 (watermark at t=4). Because 6 ≥ 4, Spark merges it into the existing session.",
+    outcome: "Accepted & merged into window",
+    outcomeTone: "healthy",
+    watermarkMin: 4,
+    pings: [
+      { min: 0, label: "t+0m", status: "kept" },
+      { min: 6, label: "late t+6m", status: "late-kept" },
+      { min: 14, label: "t+14m", status: "kept" },
+    ],
+    sessionClosed: false,
+  },
+  {
+    id: "late-drop",
+    label: "3. Late (Dropped)",
+    summary: "A delayed ping from t=3 arrives after max event time hits t=20 (watermark at t=10). Because 3 < 10, Spark drops it to keep state bounded.",
+    outcome: "Dropped past 10m watermark",
+    outcomeTone: "warning",
+    watermarkMin: 10,
+    pings: [
+      { min: 3, label: "t+3m", status: "dropped" },
+      { min: 12, label: "t+12m", status: "kept" },
+      { min: 20, label: "t+20m", status: "kept" },
+    ],
+    sessionClosed: false,
+  },
+  {
+    id: "closed",
+    label: "4. Window Closed",
+    summary: "After the last ping at t=9, no more arrive. Once stream event time passes t=34 (watermark ≥ t+24, covering the 15m inactivity gap), Silver emits the closed row.",
+    outcome: "Emitted to Silver Parquet",
+    outcomeTone: "blue",
+    watermarkMin: 24,
+    pings: [
+      { min: 0, label: "t+0m", status: "kept" },
+      { min: 4, label: "t+4m", status: "kept" },
+      { min: 9, label: "end t+9m", status: "kept" },
+    ],
+    sessionClosed: true,
+  },
+];
+
 interface LayerExample {
-  key: "source" | "bronze" | "silver" | "mart";
+  key: "bronze" | "silver" | "mart" | "sql";
   label: string;
   title: string;
   summary: string;
@@ -145,56 +215,42 @@ interface LayerExample {
 
 const LAYER_EXAMPLES: LayerExample[] = [
   {
-    key: "source",
-    label: "Source Vector",
-    title: "1. Raw OpenSky State Vector",
+    key: "bronze",
+    label: "Bronze Parquet",
+    title: "1. Verbatim Bronze Row (CES255)",
     summary:
-      "A single point-in-time transponder report delivered as a positional JSON array. It carries no origin airport, destination, or journey boundary.",
+      "Actual row queried from data/bronze/flight-pings. Notice event_timestamp (05:47:41) precedes ingest_timestamp (05:55:02) by 7m 21s — preserving the observation timeline separately from pipeline arrival.",
     callout:
-      "Event time (time_position) is stored separately from ingest_timestamp so pipeline lag and flight timeline never get conflated.",
-    tag: "OPENSKY / JSON",
+      "Spark deduplicates on (icao24, event_timestamp, latitude, longitude), removing 9,910 duplicate pings across the 2026-12-24 run (13.1% dedup ratio).",
+    tag: "BRONZE / VERBATIM",
     code: `{
+  "message_id": "bd3e1612-8b3a-482e-a54e-8c23588aec2e",
+  "ingest_timestamp": "2026-12-24T05:55:02.018578+00:00",
+  "event_timestamp": "2026-12-24T05:47:41+00:00",
   "icao24": "781eb8",
   "callsign": "CES255",
   "origin_country": "China",
   "latitude": 47.4548,
   "longitude": 8.5448,
-  "baro_altitude_m": 304.8,
-  "velocity_ms": 72.51,
+  "baro_altitude": 304.8,
+  "geo_altitude": null,
+  "velocity": 72.51,
+  "true_track": 335.25,
+  "vertical_rate": -1.3,
   "on_ground": true,
-  "event_timestamp": "2026-12-24T05:47:41+00:00"
-}`,
-  },
-  {
-    key: "bronze",
-    label: "Bronze Ping",
-    title: "2. Deduplicated Bronze Parquet Row",
-    summary:
-      "Validated and deduplicated by PySpark using aircraft identity, event timestamp, latitude, and longitude before appending to local Parquet.",
-    callout:
-      "Invalid or out-of-range coordinates never enter Bronze; they route explicitly to deadletter-pings with a structured reason.",
-    tag: "BRONZE / PARQUET",
-    code: `{
-  "message_id": "d84c91f2-...",
-  "icao24": "781eb8",
-  "callsign": "CES255",
-  "latitude": 47.4548,
-  "longitude": 8.5448,
-  "baro_altitude_m": 304.8,
-  "vertical_rate_ms": -1.3,
-  "event_timestamp": "2026-12-24T05:47:41+00:00",
-  "ingest_timestamp": "2026-12-24T05:48:02+00:00"
+  "squawk": "1000",
+  "position_source": 0
 }`,
   },
   {
     key: "silver",
     label: "Silver Session",
-    title: "3. Watermark-Closed Silver Session",
+    title: "2. Verbatim Silver Session (CES255)",
     summary:
-      "Aggregated period of observed activity for one aircraft using a 15-minute inactivity gap closed by a 10-minute event-time watermark.",
+      "Actual row written to data/silver/aircraft-sessions once the 15-minute inactivity gap plus 10-minute watermark closed past 05:47:41 UTC.",
     callout:
-      "Because session emission waits for the watermark, newly observed aircraft stay inside Spark state until ~25+ minutes have elapsed.",
-    tag: "SILVER / PARQUET",
+      "Single-ping sessions legitimately report duration_minutes: 0.0 — evidence that an aircraft appeared briefly at sector edge or stopped transmitting.",
+    tag: "SILVER / VERBATIM",
     code: `{
   "flight_leg_id": "08dde7b0ccf15011fe0bfddc6610690d",
   "icao24": "781eb8",
@@ -211,33 +267,86 @@ const LAYER_EXAMPLES: LayerExample[] = [
   {
     key: "mart",
     label: "dbt Mart",
-    title: "4. Curated DuckDB Activity Mart",
+    title: "3. Verbatim DuckDB Mart Row (fact_route_agg)",
     summary:
-      "dbt Core materializes daily callsign/country activity totals from closed Silver sessions and enforces uniqueness, non-null, and freshness tests.",
+      "Actual row materialized in main_marts.fact_route_agg after running dbt build against local Parquet outputs.",
     callout:
-      "Retains historical name fact_route_agg for compatibility, but strictly measures daily callsign activity — not airport-to-airport routes.",
-    tag: "DUCKDB / DBT MART",
+      "Keeps historical name fact_route_agg for compatibility, but aggregates daily callsign/country activity — never invented origin–destination routes.",
+    tag: "DUCKDB / VERBATIM",
     code: `{
   "operating_date": "2026-12-24",
   "callsign": "CES255",
   "origin_country": "China",
   "session_count": 1,
-  "observed_ping_count": 1,
   "avg_session_minutes": 0.0,
-  "source": "main_marts.fact_route_agg"
+  "avg_speed_mps": 72.5,
+  "max_altitude_m": 304.8,
+  "observed_ping_count": 1
 }`,
+  },
+  {
+    key: "sql",
+    label: "dbt SQL Contract",
+    title: "4. Exact SQL Boundary (fact_route_agg.sql)",
+    summary:
+      "Spark owns stateful event-time sessionization. dbt never attempts to reconstruct streaming sessions from a finite Parquet snapshot — it aggregates only closed Silver sessions.",
+    callout:
+      "14 automated dbt tests validate non-null keys, unique IDs, non-negative durations, deduplication rates, and UTC airspace freshness.",
+    tag: "DBT / SQL",
+    code: `SELECT
+    CAST(session_start AS DATE) AS operating_date,
+    COALESCE(callsign, 'UNKNOWN') AS callsign,
+    origin_country,
+    COUNT(*) AS session_count,
+    ROUND(AVG(duration_minutes), 1) AS avg_session_minutes,
+    ROUND(AVG(avg_velocity_ms), 1) AS avg_speed_mps,
+    MAX(max_altitude_m) AS max_altitude_m,
+    SUM(ping_count) AS observed_ping_count
+FROM {{ ref('fact_flight_leg') }}
+GROUP BY operating_date, callsign, origin_country`,
+  },
+];
+
+const INCIDENTS = [
+  {
+    id: "INC-01",
+    title: "Async Kafka writes counted before broker ACK",
+    file: "ingest/kafka_producer.py",
+    symptom: "Failed Kafka send() futures could silently clear pending SQLite outbox rows.",
+    fix: "Awaits future.get(timeout=...) after flush() before acknowledging delivery; added regression test.",
+  },
+  {
+    id: "INC-02",
+    title: "UTC vs IST freshness test false alarm (+330 min)",
+    file: "dbt_airlytics/tests/assert_airspace_freshness.sql",
+    symptom: "8.7s-fresh Bronze data failed dbt freshness because naive UTC was compared to local IST time.",
+    fix: "Anchored comparison to current_timestamp AT TIME ZONE 'UTC'.",
+  },
+  {
+    id: "INC-03",
+    title: "MapLibre v6 blocked all live aircraft markers",
+    file: "AirspacePage.tsx / OverviewMapPreview.tsx / AirportsPage.tsx",
+    symptom: "456 shown aircraft appeared in UI counters while 0 icons rendered on the map canvas.",
+    fix: "Replaced map.isStyleLoaded() (false during tile streaming) with an explicit styleReadyRef set on load.",
+  },
+  {
+    id: "INC-04",
+    title: "Final-attempt sleep caused >10s API timeouts on HTTP 429",
+    file: "ingest/poller.py / api/services/snapshot_service.py",
+    symptom: "Poller slept after its final failed retry, blocking /api/v1/overview during OpenSky quota limits.",
+    fix: "Skipped post-final-attempt sleep, set max_retries=1 & 45s cooldown → 1,288 ms honest unavailable response.",
   },
 ];
 
 const TRADE_OFFS = [
   {
-    component: "Apache Kafka (KRaft)",
+    component: "Apache Kafka 3.9 (KRaft)",
     why: "Exposes real topics, keys, partitions, consumer offsets, and DLQ routing locally without ZooKeeper.",
     tradeoff: "Single local broker offers no high availability or multi-node replication.",
   },
   {
     component: "PySpark 3.5 Streaming",
-    why: "First-class event-time watermarks, stateful 15-minute session windows, and Parquet writes.",
+    why: "First-class event-time watermarks, stateful 15-minute session windows, and Snappy Parquet writes.",
     tradeoff: "Higher JVM memory overhead than a lightweight Python consumer.",
   },
   {
@@ -247,7 +356,7 @@ const TRADE_OFFS = [
   },
   {
     component: "Parquet + DuckDB + dbt",
-    why: "Portable columnar storage paired with fast analytical SQL and 14+ automated dbt data tests.",
+    why: "Portable columnar storage paired with fast analytical SQL and 14 automated dbt data tests.",
     tradeoff: "Single-node embedded warehouse; small Parquet files need eventual compaction.",
   },
   {
@@ -258,13 +367,13 @@ const TRADE_OFFS = [
 ];
 
 const VERIFIED_ITEMS = [
-  "99 live OpenSky cycles published (75,693 raw pings; 06:19 UTC quota limit observed)",
+  "99 live OpenSky cycles published (75,693 raw pings; anonymous HTTP 429 hit at 06:19:44 UTC)",
   "65,783 deduplicated Bronze Parquet rows across 1,134 distinct ICAO24 aircraft (13.1% dedup)",
   "34 watermark-closed Silver sessions materialized in DuckDB fact_flight_leg & fact_route_agg",
   "15 verified airport reference hubs seeded via dbt_airlytics/seeds/airports.csv",
   "Kafka producer awaits send futures before marking SQLite outbox rows delivered",
-  "API fails fast during OpenSky 429 outages (1.29s vs >10s timeout) with zero synthetic fallback",
-  "GitHub Actions CI verifies Kafka → Spark → dbt, API tests, Vite build, and Playwright E2E",
+  "API fails fast during OpenSky 429 outages (1,288 ms vs >10s timeout) with zero synthetic fallback",
+  "GitHub Actions CI run 51629225556 (9a3a99e) green across pipeline, API, build & Playwright E2E",
 ];
 
 const WITHHELD_ITEMS = [
@@ -329,7 +438,8 @@ export function CaseStudyPage() {
   const [analytics, setAnalytics] = useState<TrafficAnalyticsResponse | null>(null);
   const [replay, setReplay] = useState<ReplayResponse | null>(null);
   const [selectedStageId, setSelectedStageId] = useState<string>("spark");
-  const [activeLayer, setActiveLayer] = useState<LayerExample["key"]>("silver");
+  const [activeLayer, setActiveLayer] = useState<LayerExample["key"]>("bronze");
+  const [scenarioId, setScenarioId] = useState<string>("closed");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -357,7 +467,6 @@ export function CaseStudyPage() {
             border: "#293545",
             blue: "#6BA4E0",
             cyan: "#42B5CB",
-            green: "#3FB980",
           }
         : {
             ink: "#11171F",
@@ -367,7 +476,6 @@ export function CaseStudyPage() {
             border: "#D0CDC2",
             blue: "#18477F",
             cyan: "#0B7285",
-            green: "#157347",
           },
     [theme],
   );
@@ -454,7 +562,9 @@ export function CaseStudyPage() {
   const selectedHealth = stageHealthMap.get(selectedSpec.id);
   const selectedBadge = stageTone(selectedHealth?.state);
   const currentLayer =
-    LAYER_EXAMPLES.find((l) => l.key === activeLayer) ?? LAYER_EXAMPLES[2];
+    LAYER_EXAMPLES.find((l) => l.key === activeLayer) ?? LAYER_EXAMPLES[0];
+  const activeScenario =
+    CLOCK_SCENARIOS.find((s) => s.id === scenarioId) ?? CLOCK_SCENARIOS[3];
 
   const bronzeCount = replay?.available ? replay.total_records.toLocaleString() : "—";
   const closedCount =
@@ -466,12 +576,14 @@ export function CaseStudyPage() {
     ? `${health.stages.filter((s) => s.state === "healthy").length} / ${health.stages.length}`
     : "—";
 
+  const scaleX = (min: number) => 40 + (min / 30) * 600;
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-12">
       {/* Editorial Hero Masthead */}
       <section className="editorial-card overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.9fr]">
-          <div className="flex flex-col justify-between p-6 sm:p-8 lg:p-10">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.85fr]">
+          <div className="flex flex-col justify-between p-6 sm:p-9 lg:p-10">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="editorial-index">MONOGRAPH 01</span>
@@ -483,10 +595,10 @@ export function CaseStudyPage() {
                 Making live flight telemetry trustworthy and inspectable.
               </h1>
               <p className="mt-4 max-w-xl text-[14.5px] leading-relaxed text-[var(--ink-secondary)]">
-                Airlytics turns public OpenSky ADS-B observations into deduplicated Parquet
-                archives, watermark-closed aircraft sessions, tested DuckDB/dbt marts, and
-                a real-time WebGL operations portal — without managed cloud costs or
-                fabricated metrics.
+                A deep engineering walkthrough of Airlytics: how imperfect OpenSky ADS-B
+                vectors become deduplicated Parquet archives, watermark-closed sessions,
+                tested DuckDB marts, and a real-time WebGL portal — grounded in measured
+                data and post-mortems from actual runs.
               </p>
             </div>
 
@@ -517,7 +629,7 @@ export function CaseStudyPage() {
             </div>
           </div>
 
-          {/* Schematic aviation plate (honestly labelled) */}
+          {/* Clean schematic plate with non-overlapping hub labels */}
           <div className="editorial-grid-bg relative flex min-h-[260px] flex-col justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-card-head)] p-6 lg:border-l lg:border-t-0">
             <div className="flex items-center justify-between font-mono-data text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
               <span>Sector 47.5°–54.5° N · 2°W–12°E</span>
@@ -550,21 +662,22 @@ export function CaseStudyPage() {
                 opacity="0.75"
               />
               {[
-                [108, 76, "EHAM"],
-                [210, 95, "EDDF"],
-                [302, 118, "LSZH"],
-                [352, 69, "LFPG"],
-              ].map(([cx, cy, label]) => (
-                <g key={String(label)}>
-                  <circle cx={Number(cx)} cy={Number(cy)} r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" strokeWidth="2" />
+                { cx: 108, cy: 76, tx: 68, ty: 65, label: "EHAM" },
+                { cx: 210, cy: 95, tx: 220, ty: 112, label: "EDDF" },
+                { cx: 302, cy: 118, tx: 288, ty: 140, label: "LSZH" },
+                { cx: 352, cy: 69, tx: 312, ty: 54, label: "LFPG" },
+              ].map((hub) => (
+                <g key={hub.label}>
+                  <circle cx={hub.cx} cy={hub.cy} r="4" fill="var(--bg-surface)" stroke="var(--accent-blue)" strokeWidth="2" />
                   <text
-                    x={Number(cx) + 8}
-                    y={Number(cy) - 6}
+                    x={hub.tx}
+                    y={hub.ty}
                     fill="var(--ink-secondary)"
                     fontSize="9.5"
                     fontFamily="IBM Plex Mono, monospace"
+                    fontWeight="500"
                   >
-                    {label}
+                    {hub.label}
                   </text>
                 </g>
               ))}
@@ -600,50 +713,142 @@ export function CaseStudyPage() {
         </div>
       </section>
 
-      {/* 01 / Problem Statement */}
+      {/* 01 / Interactive Two-Clock Sessionization Visualizer */}
       <section className="space-y-4">
         <div className="editorial-mast">
-          <span className="editorial-index">01 / PROBLEM STATEMENT</span>
+          <span className="editorial-index">01 / STREAM SEMANTICS</span>
           <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
-            Position pings are moments, not analytics.
+            Two clocks govern every closed session.
           </h2>
           <p className="mt-1 max-w-2xl text-[13.5px] text-[var(--ink-muted)]">
-            Turning an external ADS-B feed into reliable airspace intelligence requires solving
-            four data-engineering problems explicitly.
+            A 10-minute event-time watermark bounds late arrivals; a 15-minute inactivity gap
+            defines when an aircraft window can close. Toggle scenarios to trace Spark&apos;s exact rule.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            {
-              n: "01",
-              t: "Decoupled Ingestion",
-              p: "Poll OpenSky responsibly while separating rate-limited HTTP fetching from downstream stream compute.",
-            },
-            {
-              n: "02",
-              t: "Explicit Quality Gates",
-              p: "Reject malformed or out-of-range coordinates into deadletter-pings rather than polluting analytical tables.",
-            },
-            {
-              n: "03",
-              t: "Two-Clock Sessionization",
-              p: "Pair a 10-minute event-time watermark with a 15-minute inactivity gap so late pings stay bounded.",
-            },
-            {
-              n: "04",
-              t: "Zero-Cost Reproducibility",
-              p: "Run Kafka, PySpark, Parquet, DuckDB, dbt, FastAPI, and React locally with $0 managed cloud spend.",
-            },
-          ].map((item) => (
-            <article key={item.n} className="editorial-card p-5">
-              <span className="editorial-index">{item.n}</span>
-              <h3 className="mt-3 text-[14px] font-semibold">{item.t}</h3>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ink-muted)]">
-                {item.p}
+        <div className="editorial-card overflow-hidden">
+          <div className="editorial-card-head flex flex-wrap gap-1.5 px-5 py-3">
+            {CLOCK_SCENARIOS.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => setScenarioId(sc.id)}
+                className={`rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors ${
+                  sc.id === activeScenario.id
+                    ? "border-[var(--accent-blue)] bg-[var(--accent-blue)] text-[var(--ink-inverse)]"
+                    : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                {sc.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="p-5 sm:p-6">
+            <svg viewBox="0 0 680 120" className="w-full" role="img" aria-label="Interactive two-clock watermark timeline">
+              {/* Session gap zone when closed */}
+              {activeScenario.sessionClosed && (
+                <rect
+                  x={scaleX(9)}
+                  y={44}
+                  width={scaleX(24) - scaleX(9)}
+                  height={32}
+                  fill="var(--accent-blue-soft)"
+                  stroke="var(--accent-blue)"
+                  strokeDasharray="4 3"
+                  rx="2"
+                />
+              )}
+              {activeScenario.sessionClosed && (
+                <text
+                  x={(scaleX(9) + scaleX(24)) / 2}
+                  y={64}
+                  textAnchor="middle"
+                  fill="var(--accent-blue)"
+                  fontSize="10"
+                  fontFamily="IBM Plex Mono, monospace"
+                >
+                  15m inactivity gap
+                </text>
+              )}
+
+              {/* Base event-time axis */}
+              <line x1={40} y1={76} x2={640} y2={76} stroke="var(--border-strong)" strokeWidth="1.5" />
+              {[0, 5, 10, 15, 20, 25, 30].map((tick) => (
+                <g key={tick}>
+                  <line x1={scaleX(tick)} y1={72} x2={scaleX(tick)} y2={82} stroke="var(--border-strong)" />
+                  <text
+                    x={scaleX(tick)}
+                    y={98}
+                    textAnchor="middle"
+                    fill="var(--ink-muted)"
+                    fontSize="10"
+                    fontFamily="IBM Plex Mono, monospace"
+                  >
+                    t+{tick}m
+                  </text>
+                </g>
+              ))}
+
+              {/* Watermark marker */}
+              <line
+                x1={scaleX(activeScenario.watermarkMin)}
+                y1={16}
+                x2={scaleX(activeScenario.watermarkMin)}
+                y2={82}
+                stroke="var(--status-warning)"
+                strokeWidth="2"
+                strokeDasharray="4 3"
+              />
+              <text
+                x={Math.min(620, Math.max(85, scaleX(activeScenario.watermarkMin)))}
+                y={12}
+                textAnchor="middle"
+                fill="var(--status-warning)"
+                fontSize="10"
+                fontWeight="600"
+                fontFamily="IBM Plex Mono, monospace"
+              >
+                WATERMARK t+{activeScenario.watermarkMin}m
+              </text>
+
+              {/* Pings */}
+              {activeScenario.pings.map((ping) => {
+                const cx = scaleX(ping.min);
+                const fill =
+                  ping.status === "dropped"
+                    ? "var(--status-critical)"
+                    : ping.status === "late-kept"
+                      ? "var(--status-healthy)"
+                      : "var(--telemetry-cyan)";
+                return (
+                  <g key={`${activeScenario.id}-${ping.min}`}>
+                    <circle cx={cx} cy={60} r="6" fill={fill} stroke="var(--bg-surface)" strokeWidth="2" />
+                    <text
+                      x={cx}
+                      y={34}
+                      textAnchor="middle"
+                      fill={fill}
+                      fontSize="9.5"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fontWeight="500"
+                    >
+                      {ping.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+              <p className="max-w-2xl text-[13px] text-[var(--ink-secondary)]">
+                {activeScenario.summary}
               </p>
-            </article>
-          ))}
+              <Badge tone={activeScenario.outcomeTone} dot>
+                {activeScenario.outcome}
+              </Badge>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -749,7 +954,7 @@ export function CaseStudyPage() {
             </div>
 
             <div>
-              <div className="editorial-label">Failure Mode & Boundary</div>
+              <div className="editorial-label">Failure Mode &amp; Boundary</div>
               <p className="editorial-rule-l mt-1.5 pl-3 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
                 {selectedSpec.failureMode}
               </p>
@@ -758,21 +963,21 @@ export function CaseStudyPage() {
         </div>
       </section>
 
-      {/* 03 / Data Layer Transformation Tabs */}
+      {/* 03 / Verbatim CES255 Record Trace & dbt SQL */}
       <section className="space-y-4">
         <div className="editorial-mast">
-          <span className="editorial-index">03 / DATA CONTRACTS</span>
+          <span className="editorial-index">03 / VERBATIM RECORD TRACE</span>
           <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
-            How one record evolves across layers.
+            One real aircraft across every storage layer.
           </h2>
           <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
-            Illustrative field shapes aligned with our real CES255 (`781eb8`) session captured on
-            2026-12-24 UTC.
+            Actual <code className="font-mono-data">CES255</code> (<code className="font-mono-data">781eb8</code>)
+            rows queried directly from local Bronze Parquet, Silver Parquet, and DuckDB — plus the verbatim dbt SQL contract.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-          <div className="editorial-card flex flex-col justify-between p-5">
+          <div className="editorial-card flex min-w-0 flex-col justify-between p-5">
             <div>
               <div className="flex flex-wrap gap-1.5">
                 {LAYER_EXAMPLES.map((layer) => (
@@ -801,26 +1006,62 @@ export function CaseStudyPage() {
             </div>
           </div>
 
-          <div className="editorial-card overflow-hidden p-5">
+          <div className="editorial-card min-w-0 overflow-hidden p-5">
             <div className="mb-3 flex items-center justify-between">
-              <span className="editorial-label">Record Schema Example</span>
+              <span className="editorial-label">Queried Local Output</span>
               <Badge tone="neutral">{currentLayer.tag}</Badge>
             </div>
             <pre className="editorial-code overflow-x-auto p-4 text-[11.5px] leading-relaxed">
               {currentLayer.code}
             </pre>
-            <p className="mt-2.5 font-mono-data text-[10px] text-[var(--status-warning)]">
-              SHAPED FROM REAL 2026-12-24 CES255 RECORD · MESSAGE_ID ABBREVIATED
+            <p className="mt-2.5 font-mono-data text-[10px] text-[var(--status-healthy)]">
+              VERBATIM 2026-12-24 RECORD FROM LOCAL PARQUET &amp; DUCKDB
             </p>
           </div>
         </div>
       </section>
 
-      {/* 04 / Live Warehouse Evidence */}
+      {/* 04 / Real Engineering Incidents Caught & Fixed */}
+      <section className="space-y-4">
+        <div className="editorial-mast">
+          <span className="editorial-index">04 / INCIDENTS &amp; ROOT-CAUSE FIXES</span>
+          <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
+            What actually broke — and how we fixed it.
+          </h2>
+          <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
+            Four real engineering defects caught during live runs and visual QA rather than theoretical risks.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {INCIDENTS.map((inc) => (
+            <article key={inc.id} className="editorial-card flex flex-col justify-between p-5">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="editorial-index">{inc.id}</span>
+                  <span className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">
+                    {inc.file}
+                  </span>
+                </div>
+                <h3 className="mt-2.5 text-[14.5px] font-semibold">{inc.title}</h3>
+                <p className="mt-1.5 text-[12.5px] text-[var(--ink-muted)]">
+                  <strong className="font-medium text-[var(--ink-secondary)]">Symptom:</strong>{" "}
+                  {inc.symptom}
+                </p>
+              </div>
+              <p className="editorial-rule-l mt-3.5 pl-3 text-[12.5px] text-[var(--ink-secondary)]">
+                <strong className="font-medium text-[var(--ink-primary)]">Fix:</strong> {inc.fix}
+              </p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* 05 / Live Warehouse Evidence */}
       <section className="space-y-4">
         <div className="editorial-mast flex flex-wrap items-end justify-between gap-3">
           <div>
-            <span className="editorial-index">04 / MEASURED EVIDENCE</span>
+            <span className="editorial-index">05 / MEASURED EVIDENCE</span>
             <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
               Live DuckDB analytical output.
             </h2>
@@ -878,10 +1119,10 @@ export function CaseStudyPage() {
         </div>
       </section>
 
-      {/* 05 / Design Decisions Matrix */}
+      {/* 06 / Design Decisions Matrix */}
       <section className="space-y-4">
         <div className="editorial-mast">
-          <span className="editorial-index">05 / ARCHITECTURAL TRADE-OFFS</span>
+          <span className="editorial-index">06 / ARCHITECTURAL TRADE-OFFS</span>
           <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
             Every tool choice carries a cost.
           </h2>
@@ -913,10 +1154,10 @@ export function CaseStudyPage() {
         </div>
       </section>
 
-      {/* 06 / Evidence Boundaries */}
+      {/* 07 / Evidence Boundaries */}
       <section className="space-y-4">
         <div className="editorial-mast">
-          <span className="editorial-index">06 / EVIDENCE & HONESTY BOUNDARY</span>
+          <span className="editorial-index">07 / EVIDENCE &amp; HONESTY BOUNDARY</span>
           <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.025em]">
             What is proven vs intentionally withheld.
           </h2>
@@ -959,10 +1200,10 @@ export function CaseStudyPage() {
         </div>
       </section>
 
-      {/* 07 / References */}
+      {/* 08 / References */}
       <section className="space-y-4">
         <div className="editorial-mast">
-          <span className="editorial-index">07 / PRIMARY REFERENCES</span>
+          <span className="editorial-index">08 / PRIMARY REFERENCES</span>
           <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.025em]">
             Source specifications behind this design.
           </h2>
