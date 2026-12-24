@@ -159,7 +159,7 @@ function SidebarContent({
           <div className="space-y-1">
             <div className="flex items-center justify-between font-mono-data text-[10px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
               <span>v0.5</span>
-              <span>All Sprints</span>
+              <span>Local-First</span>
             </div>
             <div className="font-mono-data text-[10px] text-[var(--ink-tertiary)]">
               Local-first · OpenSky / DuckDB

@@ -67,18 +67,22 @@ export function OverviewPage() {
   const altitudeOption = useMemo<EChartsOption>(() => {
     const buckets = overview?.altitude_buckets ?? [];
     const labels = buckets.map((b) => {
-      if (altitudeUnit === "ft" && (b.min_m !== null || b.max_m !== null)) {
-        if (b.min_m === null && b.max_m !== null) return `< ${Math.round((b.max_m * M_TO_FT) / 1000)}k ft`;
+      if (b.label === "Unavailable") return "N/A";
+      if (altitudeUnit === "ft") {
+        if (b.min_m === null && b.max_m !== null) return `<${Math.round((b.max_m * M_TO_FT) / 1000)}k`;
         if (b.min_m !== null && b.max_m !== null) {
-          return `${Math.round((b.min_m * M_TO_FT) / 1000)}k–${Math.round((b.max_m * M_TO_FT) / 1000)}k ft`;
+          return `${Math.round((b.min_m * M_TO_FT) / 1000)}–${Math.round((b.max_m * M_TO_FT) / 1000)}k`;
         }
-        if (b.min_m !== null && b.max_m === null) return `> ${Math.round((b.min_m * M_TO_FT) / 1000)}k ft`;
+        if (b.min_m !== null && b.max_m === null) return `>${Math.round((b.min_m * M_TO_FT) / 1000)}k`;
       }
+      if (b.min_m === null && b.max_m !== null) return `<1k`;
+      if (b.min_m !== null && b.max_m !== null) return `${b.min_m / 1000}–${b.max_m / 1000}k`;
+      if (b.min_m !== null && b.max_m === null) return `>11k`;
       return b.label;
     });
     return {
       animationDuration: 320,
-      grid: { top: 14, right: 16, bottom: 28, left: 40 },
+      grid: { top: 14, right: 14, bottom: 28, left: 38 },
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
@@ -91,7 +95,7 @@ export function OverviewPage() {
         data: labels,
         axisLine: { lineStyle: { color: palette.grid } },
         axisTick: { show: false },
-        axisLabel: { color: palette.muted, fontSize: 10.5, fontFamily: "IBM Plex Mono, monospace" },
+        axisLabel: { interval: 0, color: palette.muted, fontSize: 10, fontFamily: "IBM Plex Mono, monospace" },
       },
       yAxis: {
         type: "value",
@@ -343,8 +347,8 @@ export function OverviewPage() {
       </section>
 
       {/* 2. Map Preview + Compact Infrastructure Health */}
-      <section className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
-        <article className="editorial-card overflow-hidden">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
+        <article className="editorial-card flex min-w-0 flex-col overflow-hidden">
           <div className="editorial-rule-b flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">
@@ -375,8 +379,8 @@ export function OverviewPage() {
           />
         </article>
 
-        <article className="editorial-card flex flex-col">
-          <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
+        <article className="editorial-card flex min-w-0 flex-col">
+          <div className="editorial-rule-b flex items-center justify-between gap-2 px-5 py-3.5">
             <h2 className="text-[13.5px] font-semibold">
               Infrastructure Health
             </h2>
@@ -419,8 +423,8 @@ export function OverviewPage() {
       </section>
 
       {/* 3. Analytics Charts (real snapshot distributions + DuckDB series) */}
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="editorial-card flex flex-col">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <article className="editorial-card flex min-w-0 flex-col">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Altitude Distribution</h2>
@@ -445,7 +449,7 @@ export function OverviewPage() {
           </div>
         </article>
 
-        <article className="editorial-card flex flex-col">
+        <article className="editorial-card flex min-w-0 flex-col">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Origin Country</h2>
@@ -470,7 +474,7 @@ export function OverviewPage() {
           </div>
         </article>
 
-        <article className="editorial-card flex flex-col">
+        <article className="editorial-card flex min-w-0 flex-col">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
             <div>
               <h2 className="text-[13.5px] font-semibold">Activity Over Time</h2>

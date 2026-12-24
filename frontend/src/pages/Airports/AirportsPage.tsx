@@ -26,6 +26,7 @@ export function AirportsPage() {
   const [selectedIdent, setSelectedIdent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const styleReadyRef = useRef(false);
   const [styleVersion, setStyleVersion] = useState(0);
 
   useEffect(() => {
@@ -133,10 +134,12 @@ export function AirportsPage() {
         const ident = ev.features?.[0]?.properties?.ident;
         if (typeof ident === "string") setSelectedIdent(ident);
       });
+      styleReadyRef.current = true;
       setStyleVersion((v) => v + 1);
     });
 
     return () => {
+      styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
     };
@@ -144,7 +147,7 @@ export function AirportsPage() {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     const src = map.getSource("hubs-src") as maplibregl.GeoJSONSource | undefined;
     src?.setData({
       type: "FeatureCollection",
@@ -203,7 +206,7 @@ export function AirportsPage() {
         </div>
       )}
 
-      <section className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
         <article className="editorial-card overflow-hidden">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Reference Airport Locations</h2>

@@ -96,7 +96,7 @@ export function DataSourcesPage() {
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="editorial-card overflow-hidden">
           <div className="editorial-rule-b px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Environment Configuration Contract</h2>

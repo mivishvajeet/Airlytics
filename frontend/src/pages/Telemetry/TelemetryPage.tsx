@@ -109,7 +109,7 @@ export function TelemetryPage() {
         </p>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="editorial-card">
           <div className="editorial-rule-b px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Field Completeness (Active Snapshot)</h2>

@@ -110,6 +110,7 @@ export function AnalyticsPage() {
       },
       yAxis: {
         name: `Altitude (${altitudeUnit})`,
+        min: 0,
         nameTextStyle: { color: palette.muted, fontSize: 10.5 },
         splitLine: { lineStyle: { color: palette.grid, type: "dashed" } },
         axisLabel: { color: palette.muted, fontFamily: "IBM Plex Mono, monospace", fontSize: 10.5 },
@@ -127,6 +128,20 @@ export function AnalyticsPage() {
 
   const altitudeOption = useMemo<EChartsOption>(() => {
     const buckets = data?.altitude_buckets ?? [];
+    const labels = buckets.map((b) => {
+      if (b.label === "Unavailable") return "N/A";
+      if (altitudeUnit === "ft") {
+        if (b.min_m === null && b.max_m !== null) return `<${Math.round((b.max_m * M_TO_FT) / 1000)}k ft`;
+        if (b.min_m !== null && b.max_m !== null) {
+          return `${Math.round((b.min_m * M_TO_FT) / 1000)}–${Math.round((b.max_m * M_TO_FT) / 1000)}k ft`;
+        }
+        if (b.min_m !== null && b.max_m === null) return `>${Math.round((b.min_m * M_TO_FT) / 1000)}k ft`;
+      }
+      if (b.min_m === null && b.max_m !== null) return "<1k m";
+      if (b.min_m !== null && b.max_m !== null) return `${b.min_m / 1000}–${b.max_m / 1000}k m`;
+      if (b.min_m !== null && b.max_m === null) return ">11k m";
+      return b.label;
+    });
     return {
       animationDuration: 300,
       grid: { top: 18, right: 16, bottom: 32, left: 44 },
@@ -139,8 +154,8 @@ export function AnalyticsPage() {
       },
       xAxis: {
         type: "category",
-        data: buckets.map((b) => b.label),
-        axisLabel: { color: palette.muted, fontSize: 10, fontFamily: "IBM Plex Mono, monospace" },
+        data: labels,
+        axisLabel: { interval: 0, color: palette.muted, fontSize: 9.5, fontFamily: "IBM Plex Mono, monospace" },
         axisLine: { lineStyle: { color: palette.grid } },
       },
       yAxis: {
@@ -299,7 +314,7 @@ export function AnalyticsPage() {
   };
 
   const snapLive = data?.provenance.snapshot === "opensky_live";
-  const whLive = data?.provenance.warehouse === "duckdb_dbt";
+  const hasSessions = (data?.total_closed_sessions ?? 0) > 0;
 
   return (
     <div className="space-y-6">
@@ -310,8 +325,8 @@ export function AnalyticsPage() {
             <Badge tone={snapLive ? "cyan" : "neutral"} dot>
               {snapLive ? `${data.total_snapshot_aircraft} Snapshot Pings` : "Snapshot N/A"}
             </Badge>
-            <Badge tone={whLive ? "healthy" : "warning"}>
-              {whLive ? "DuckDB Populated" : "Warehouse Empty"}
+            <Badge tone={hasSessions ? "healthy" : "warning"}>
+              {hasSessions ? `${data?.total_closed_sessions} Closed Sessions` : "0 Sessions Yet"}
             </Badge>
             {data?.snapshot_updated_at && (
               <span className="font-mono-data text-[10.5px] text-[var(--ink-muted)]">
@@ -369,7 +384,7 @@ export function AnalyticsPage() {
       )}
 
       {/* Active Snapshot Analytics */}
-      <section className="grid gap-5 lg:grid-cols-2">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <article className="editorial-card">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
             <h2 className="text-[13.5px] font-semibold">Speed vs Altitude (Airborne Only)</h2>
@@ -428,11 +443,11 @@ export function AnalyticsPage() {
       </section>
 
       {/* Warehouse-Backed Historical Analytics */}
-      <section className="grid gap-5 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <article className="editorial-card">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Daily Closed Sessions</h2>
-            <Badge tone={whLive ? "healthy" : "warning"}>fact_route_agg</Badge>
+            <Badge tone={hasSessions ? "healthy" : "warning"}>fact_route_agg</Badge>
           </div>
           <div className="p-4">
             {data && data.daily_activity.length > 0 ? (
@@ -446,7 +461,7 @@ export function AnalyticsPage() {
         <article className="editorial-card">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Hourly Activity (UTC)</h2>
-            <Badge tone={whLive ? "healthy" : "warning"}>fact_flight_leg</Badge>
+            <Badge tone={hasSessions ? "healthy" : "warning"}>fact_flight_leg</Badge>
           </div>
           <div className="p-4">
             {data && data.hourly_activity.some((h) => h.session_count > 0) ? (
@@ -460,7 +475,7 @@ export function AnalyticsPage() {
         <article className="editorial-card">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3">
             <h2 className="text-[13px] font-semibold">Session Duration Distribution</h2>
-            <Badge tone={whLive ? "healthy" : "warning"}>fact_flight_leg</Badge>
+            <Badge tone={hasSessions ? "healthy" : "warning"}>fact_flight_leg</Badge>
           </div>
           <div className="p-4">
             {data && data.session_duration_buckets.some((b) => b.count > 0) ? (

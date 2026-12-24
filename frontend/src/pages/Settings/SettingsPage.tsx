@@ -161,7 +161,7 @@ export function SettingsPage() {
       </section>
 
       {/* Token & Typography Specimen */}
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_1fr]">
         <section className="editorial-card">
           <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
             <h2 className="text-[13.5px] font-semibold">Color Tokens</h2>

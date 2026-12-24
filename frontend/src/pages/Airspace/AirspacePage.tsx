@@ -202,6 +202,7 @@ export function AirspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
+  const styleReadyRef = useRef(false);
   const [styleReadyVersion, setStyleReadyVersion] = useState(0);
 
   // Filters
@@ -450,7 +451,6 @@ export function AirspacePage() {
         source: "airports-src",
         layout: {
           "text-field": ["get", "label"],
-          "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
           "text-size": 10.5,
           "text-offset": [0, -1.2],
         },
@@ -633,6 +633,7 @@ export function AirspacePage() {
         });
       });
 
+      styleReadyRef.current = true;
       setStyleReadyVersion((v) => v + 1);
     };
 
@@ -640,13 +641,14 @@ export function AirspacePage() {
       void setup();
     });
     map.on("error", () => {
-      if (!map.isStyleLoaded()) {
+      if (!styleReadyRef.current) {
         setMapError("Map tiles temporarily unavailable.");
       }
     });
 
     return () => {
       disposed = true;
+      styleReadyRef.current = false;
       const c = map.getCenter();
       cameraRef.current = { center: [c.lng, c.lat], zoom: map.getZoom() };
       popup.remove();
@@ -656,10 +658,10 @@ export function AirspacePage() {
     };
   }, [theme]);
 
-  // Sync aircraft GeoJSON
+  // Sync aircraft GeoJSON (gated on styleReadyRef, NOT map.isStyleLoaded() which stays false during tile streaming)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     const data = aircraftToGeoJson(filteredAircraft, selectedIcao24);
     (map.getSource("aircraft-src") as maplibregl.GeoJSONSource | undefined)?.setData(data);
     (map.getSource("aircraft-cluster-src") as maplibregl.GeoJSONSource | undefined)?.setData(data);
@@ -668,7 +670,7 @@ export function AirspacePage() {
   // Sync airports, density, bbox, and recorded track
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     (map.getSource("airports-src") as maplibregl.GeoJSONSource | undefined)?.setData(
       airportsToGeoJson(airports),
     );
@@ -679,7 +681,7 @@ export function AirspacePage() {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     (map.getSource("density-src") as maplibregl.GeoJSONSource | undefined)?.setData(
       densityToGeoJson(densityCells),
     );
@@ -687,7 +689,7 @@ export function AirspacePage() {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     (map.getSource("bbox-src") as maplibregl.GeoJSONSource | undefined)?.setData(
       bboxToGeoJson(activeBbox),
     );
@@ -695,7 +697,7 @@ export function AirspacePage() {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     const coords = historyTrack.map((pt) => [pt.longitude, pt.latitude]);
     (map.getSource("history-track-src") as maplibregl.GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
@@ -715,7 +717,7 @@ export function AirspacePage() {
   // Toggle layer visibilities
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     const setVis = (id: string, visible: boolean) => {
       if (map.getLayer(id)) {
         map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
