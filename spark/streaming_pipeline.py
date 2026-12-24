@@ -7,9 +7,13 @@ required. Kafka offsets and Spark state are recovered from the local checkpoint.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import json
 import logging
 import os
+from pathlib import Path
 import sys
+import threading
 from typing import Optional
 
 try:
@@ -51,10 +55,15 @@ def get_spark_session(app_name: str = "Airlytics-Local-Streaming") -> SparkSessi
     """Create a local Spark session; Kafka connector is supplied to spark-submit."""
     if not PYSPARK_AVAILABLE:
         raise RuntimeError("PySpark is required. Install spark/requirements.txt.")
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
+    bind_addr = os.getenv("SPARK_LOCAL_IP", "127.0.0.1")
     return (
         SparkSession.builder
         .appName(app_name)
         .master(os.getenv("SPARK_MASTER", "local[*]"))
+        .config("spark.driver.bindAddress", bind_addr)
+        .config("spark.driver.host", bind_addr)
         .config("spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "4"))
         .config("spark.sql.session.timeZone", "UTC")
         .getOrCreate()
@@ -165,6 +174,53 @@ def start_streaming_outputs(
     return [raw_query, session_query]
 
 
+def _write_heartbeat(path: Path, topic: str, queries: list[StreamingQuery]) -> None:
+    """Atomically write a lightweight Spark streaming progress heartbeat JSON."""
+    query_stats = []
+    for query in queries:
+        progress = query.lastProgress or {}
+        event_time = (progress.get("eventTime") or {}).get("max")
+        query_stats.append({
+            "name": query.name or query.id,
+            "is_active": bool(query.isActive),
+            "batch_id": progress.get("batchId"),
+            "num_input_rows": progress.get("numInputRows"),
+            "processed_rows_per_sec": progress.get("processedRowsPerSecond"),
+            "last_event_time": event_time,
+        })
+    payload = {
+        "status": "running" if any(q["is_active"] for q in query_stats) else "stopped",
+        "topic": topic,
+        "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "queries": query_stats,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def _start_heartbeat_thread(
+    heartbeat_path: Path,
+    topic: str,
+    queries: list[StreamingQuery],
+    interval_seconds: float = 10.0,
+) -> tuple[threading.Event, threading.Thread]:
+    stop_event = threading.Event()
+
+    def _loop() -> None:
+        while not stop_event.is_set():
+            try:
+                _write_heartbeat(heartbeat_path, topic, queries)
+            except Exception as exc:  # pragma: no cover - defensive telemetry write
+                logger.warning("Failed to update Spark heartbeat %s: %s", heartbeat_path, exc)
+            stop_event.wait(interval_seconds)
+
+    thread = threading.Thread(target=_loop, name="spark-heartbeat", daemon=True)
+    thread.start()
+    return stop_event, thread
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Airlytics local Spark streaming pipeline")
     parser.add_argument(
@@ -180,6 +236,8 @@ def main() -> None:
                         default=os.getenv("RAW_PARQUET_PATH", "data/bronze/flight-pings"))
     parser.add_argument("--raw-checkpoint-dir",
                         default=os.getenv("RAW_CHECKPOINT_DIR", "data/checkpoints/flight-pings"))
+    parser.add_argument("--heartbeat-path",
+                        default=os.getenv("SPARK_HEARTBEAT_PATH", "data/state/spark_heartbeat.json"))
     parser.add_argument("--starting-offsets", choices=["earliest", "latest"], default="earliest")
     args = parser.parse_args()
 
@@ -210,6 +268,8 @@ def main() -> None:
         args.raw_output_path,
         args.output_path,
     )
+    heartbeat_path = Path(args.heartbeat_path)
+    stop_event, heartbeat_thread = _start_heartbeat_thread(heartbeat_path, args.topic, queries)
     print("AIRLYTICS_STREAMS_STARTED", flush=True)
 
     try:
@@ -219,6 +279,12 @@ def main() -> None:
         for query in queries:
             query.stop()
     finally:
+        stop_event.set()
+        heartbeat_thread.join(timeout=2.0)
+        try:
+            _write_heartbeat(heartbeat_path, args.topic, queries)
+        except Exception:  # pragma: no cover - best-effort final write
+            pass
         spark.stop()
 
 

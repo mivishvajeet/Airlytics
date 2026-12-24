@@ -26,7 +26,9 @@ flowchart LR
   P --> DBT["dbt Core + dbt-duckdb"]
   S --> DBT
   DBT --> D["DuckDB analytical marts"]
-  D --> UI["Streamlit dashboard"]
+  D --> API["FastAPI service (api/)"]
+  API --> WEB["React + MapLibre + ECharts portal (frontend/)"]
+  D --> UI["Legacy Streamlit dashboard (dashboard/)"]
 ```
 
 | Layer | Technology | Responsibility |
@@ -38,8 +40,10 @@ flowchart LR
 | Data lake | Parquet on local disk | Low-cost, columnar raw/processed storage |
 | Warehouse | DuckDB | Local analytical database |
 | Transformations | dbt Core + dbt-duckdb | Staging, marts and data quality tests |
-| Dashboard | Streamlit | Flight activity and route analytics |
-| Runtime | Docker Compose + local Python | Reproducible local development |
+| API | FastAPI + Pydantic | Typed REST API with OpenSky TTL cache, DuckDB reads & health probes |
+| Web Portal | React + TypeScript + MapLibre GL JS + ECharts | Primary Editorial Intelligence UI (`frontend/`) |
+| Legacy UI | Streamlit | Parallel prototype dashboard (`dashboard/`) |
+| Runtime | Docker Compose + local Python + Node | Reproducible local development |
 
 No BigQuery, Cloud Storage, Dataproc, Dataflow, Pub/Sub, Cloud Run, Artifact Registry, or paid managed services are required.
 
@@ -153,7 +157,16 @@ dbt build --project-dir dbt_airlytics
 
 The dbt staging model reads bronze pings, while the flight-session mart reads Spark's watermark-closed silver sessions. dbt does not attempt to rebuild streaming sessions from a finite snapshot. The activity mart reports sessions by date and callsign; it deliberately does not claim airport-to-airport routes.
 
-Run the dashboard:
+Run the **React + FastAPI portal** (primary UI — see [docs/web-portal.md](docs/web-portal.md)):
+
+```bash
+uvicorn api.main:app --host 127.0.0.1 --port 8001
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
+```
+
+Open `http://127.0.0.1:5173/`.
+
+Or run the legacy Streamlit dashboard:
 
 ```bash
 streamlit run dashboard/app.py
@@ -178,8 +191,10 @@ make clean    # Stop services and remove local Kafka volume
 Airlytics/
 ├── ingest/                 # OpenSky poller and Kafka producer
 ├── spark/                  # PySpark Structured Streaming
-├── dbt_airlytics/           # dbt Core project (DuckDB target)
-├── dashboard/              # Streamlit UI (provider migration pending)
+├── dbt_airlytics/          # dbt Core project (DuckDB target + airports seed)
+├── api/                    # FastAPI backend serving live OpenSky & DuckDB marts
+├── frontend/               # React + TypeScript + MapLibre GL JS + ECharts portal
+├── dashboard/              # Parallel Streamlit dashboard prototype
 ├── data/                   # Local Parquet outputs and checkpoints (gitignored)
 ├── warehouse/              # Local DuckDB database (gitignored)
 ├── docker-compose.yml      # Local Kafka + Kafka UI

@@ -49,6 +49,10 @@ python -m ingest.main
 Start Spark in another terminal:
 
 ```bash
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 \
+SPARK_LOCAL_IP=127.0.0.1 \
+PYSPARK_PYTHON=.venv/bin/python \
+PYSPARK_DRIVER_PYTHON=.venv/bin/python \
 PYTHONPATH=. spark-submit \
   --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0 \
   spark/streaming_pipeline.py \
