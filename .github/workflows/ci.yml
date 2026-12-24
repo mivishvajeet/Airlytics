@@ -183,3 +183,32 @@ jobs:
           npm --prefix frontend test
           npm --prefix frontend run typecheck
           npm --prefix frontend run build
+          test -f frontend/dist/assets/maplibre-gl-worker.mjs
+      - name: Install Playwright Chromium for E2E smoke test
+        run: |
+          npx --prefix frontend playwright-core install chromium
+          npx --prefix frontend playwright-core install-deps chromium
+      - name: Run Playwright E2E smoke test against production build
+        shell: bash
+        run: |
+          set -euo pipefail
+          uvicorn api.main:app --host 127.0.0.1 --port 8001 >/tmp/airlytics-api.log 2>&1 &
+          API_PID=$!
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/airlytics-preview.log 2>&1 &
+          WEB_PID=$!
+          cleanup() {
+            kill "$WEB_PID" "$API_PID" 2>/dev/null || true
+            wait "$WEB_PID" "$API_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8001/api/v1/system/health >/dev/null && \
+               curl -fsS http://127.0.0.1:4173/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8001/api/v1/system/health >/dev/null || { cat /tmp/airlytics-api.log; exit 1; }
+          curl -fsS http://127.0.0.1:4173/ >/dev/null || { cat /tmp/airlytics-preview.log; exit 1; }
+          EXPECT_LIVE_AIRSPACE=0 EXPECT_LIVE_PIPELINE=0 PORTAL_URL=http://127.0.0.1:4173 \
+            node frontend/tests/e2e-smoke.mjs
