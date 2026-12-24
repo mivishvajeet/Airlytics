@@ -40,7 +40,7 @@ function RouteFallback() {
   return (
     <div className="space-y-4" aria-live="polite" aria-busy="true">
       <div className="h-8 w-56 animate-pulse rounded-[var(--radius-xs)] bg-[var(--bg-subtle)]" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((k) => (
           <div
             key={k}

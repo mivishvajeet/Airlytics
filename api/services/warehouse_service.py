@@ -402,7 +402,7 @@ def build_pipeline_status(
     spark_stage = _inspect_spark_heartbeat(settings.spark_heartbeat_path)
     if wm_note:
         spark_stage = spark_stage.model_copy(
-            update={"notes": f"{spark_stage.notes} Watermark: {wm_note[:19]} UTC."}
+            update={"notes": f"{spark_stage.notes} Watermark: {wm_note[:19].replace('T', ' ')} UTC."}
         )
 
     if snapshot is None:

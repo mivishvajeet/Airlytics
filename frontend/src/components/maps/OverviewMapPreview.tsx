@@ -106,6 +106,7 @@ export function OverviewMapPreview({
   const aircraftRef = useRef<AircraftRecord[]>(aircraft);
   const unitsRef = useRef({ speedUnit, altitudeUnit });
   const selectRef = useRef(onSelectAircraft);
+  const styleReadyRef = useRef(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
   aircraftRef.current = aircraft;
@@ -255,19 +256,25 @@ export function OverviewMapPreview({
           }
         });
       }
+
+      styleReadyRef.current = true;
+      (map.getSource("aircraft-points") as maplibregl.GeoJSONSource | undefined)?.setData(
+        buildAircraftGeoJson(aircraftRef.current),
+      );
     };
 
     map.on("load", () => {
       void installLayers();
     });
     map.on("error", () => {
-      if (!map.isStyleLoaded()) {
+      if (!styleReadyRef.current) {
         setMapError("Map tiles temporarily unavailable.");
       }
     });
 
     return () => {
       disposed = true;
+      styleReadyRef.current = false;
       popup.remove();
       map.remove();
       mapRef.current = null;
@@ -276,14 +283,14 @@ export function OverviewMapPreview({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !styleReadyRef.current) return;
     const source = map.getSource("aircraft-points") as maplibregl.GeoJSONSource | undefined;
     source?.setData(buildAircraftGeoJson(aircraft));
   }, [aircraft]);
 
   if (mapError) {
     return (
-      <div className="flex h-[340px] flex-col items-center justify-center bg-[var(--bg-subtle)] px-6 text-center">
+      <div className="flex h-full min-h-[360px] w-full flex-1 flex-col items-center justify-center bg-[var(--bg-subtle)] px-6 text-center">
         <p className="text-[13px] font-medium text-[var(--ink-primary)]">{mapError}</p>
         <p className="mt-1 text-[12px] text-[var(--ink-muted)]">
           Aircraft telemetry remains accessible in the observations table.
@@ -293,7 +300,7 @@ export function OverviewMapPreview({
   }
 
   return (
-    <div className="relative h-[340px] w-full overflow-hidden bg-[var(--bg-subtle)]">
+    <div className="relative h-full min-h-[360px] w-full flex-1 overflow-hidden bg-[var(--bg-subtle)]">
       <div ref={containerRef} className="h-full w-full" aria-label="Monitored airspace overview map" />
       <button
         type="button"

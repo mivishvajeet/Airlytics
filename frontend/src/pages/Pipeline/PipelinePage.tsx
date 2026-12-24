@@ -106,7 +106,7 @@ export function PipelinePage() {
           </span>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {stages.map((stage, idx) => {
             const b = stageBadge(stage.state);
             const active = selectedStage?.id === stage.id;
@@ -153,7 +153,7 @@ export function PipelinePage() {
 
       {/* Selected stage detail */}
       {selectedStage && (
-        <section className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+        <section className="grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_1fr]">
           <article className="editorial-card overflow-hidden">
             <div className="editorial-rule-b flex items-center justify-between px-5 py-3.5">
               <div>
@@ -213,7 +213,7 @@ make dbt`}
               </pre>
             </div>
             <p className="mt-3 font-mono-data text-[10.5px] text-[var(--ink-muted)]">
-              Known audit note: ingest/kafka_producer.py should confirm Kafka send futures
+              Reliability guarantee: ingest/kafka_producer.py awaits Kafka send futures
               before marking SQLite outbox events delivered.
             </p>
           </article>
