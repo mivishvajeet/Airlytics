@@ -75,8 +75,8 @@ export function PipelinePage() {
           </h1>
           <p className="mt-1 max-w-2xl text-[13.5px] text-[var(--ink-muted)]">
             Live probes for OpenSky polling, SQLite observation state &amp; outbox,
-            Kafka broker socket reachability, Spark streaming heartbeats, Parquet files,
-            and DuckDB marts. Consumer lag remains explicitly noted as unmonitored.
+            Kafka broker end offsets &amp; Spark checkpoint consumer lag, Spark streaming
+            heartbeats, Parquet files, and DuckDB marts.
           </p>
         </div>
 
