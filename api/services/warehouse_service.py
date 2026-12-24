@@ -79,6 +79,77 @@ def _probe_kafka_tcp(bootstrap_servers: str, timeout: float = 0.4) -> tuple[bool
     return False, None, f"Broker unreachable at {last_target}. Start with: make up"
 
 
+def _read_spark_checkpoint_offsets(
+    checkpoint_dir: Path, topic: str
+) -> tuple[Optional[dict[int, int]], Optional[str]]:
+    """Read the latest committed partition offsets and watermark from Spark checkpoint."""
+    offsets_dir = checkpoint_dir / "offsets"
+    if not offsets_dir.exists():
+        return None, None
+    numeric_files = [
+        p for p in offsets_dir.iterdir() if p.is_file() and p.name.isdigit()
+    ]
+    if not numeric_files:
+        return None, None
+    latest = max(numeric_files, key=lambda p: int(p.name))
+    try:
+        lines = [ln.strip() for ln in latest.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if len(lines) < 3:
+            return None, None
+        meta = json.loads(lines[1])
+        offsets_payload = json.loads(lines[2])
+        raw_map = offsets_payload.get(topic)
+        if not isinstance(raw_map, dict):
+            return None, None
+        part_map = {int(k): int(v) for k, v in raw_map.items()}
+        wm_ms = meta.get("batchWatermarkMs")
+        wm_iso = (
+            datetime.fromtimestamp(float(wm_ms) / 1000.0, tz=timezone.utc).isoformat()
+            if isinstance(wm_ms, (int, float)) and wm_ms > 0
+            else None
+        )
+        return part_map, wm_iso
+    except (OSError, ValueError, TypeError):
+        return None, None
+
+
+def _probe_kafka_offsets(
+    bootstrap_servers: str, topic: str
+) -> tuple[bool, Optional[float], Optional[dict[int, int]], str]:
+    """Check broker TCP reachability and read real topic partition end offsets."""
+    tcp_up, latency_ms, tcp_note = _probe_kafka_tcp(bootstrap_servers)
+    if not tcp_up:
+        return False, latency_ms, None, tcp_note
+
+    try:
+        from kafka import KafkaConsumer, TopicPartition  # type: ignore
+
+        servers = [s.strip() for s in bootstrap_servers.split(",") if s.strip()]
+        consumer = KafkaConsumer(
+            bootstrap_servers=servers,
+            request_timeout_ms=2000,
+            api_version_auto_timeout_ms=2000,
+            connections_max_idle_ms=3000,
+        )
+        try:
+            partitions = consumer.partitions_for_topic(topic)
+            if not partitions:
+                return True, latency_ms, None, f"Broker reachable; topic '{topic}' has no partitions yet."
+            tps = [TopicPartition(topic, p) for p in sorted(partitions)]
+            end_map = consumer.end_offsets(tps)
+            offsets = {tp.partition: int(off) for tp, off in end_map.items()}
+            total = sum(offsets.values())
+            return True, latency_ms, offsets, f"{len(offsets)} partitions · end offset {total:,}"
+        finally:
+            consumer.close()
+    except Exception:
+        return True, latency_ms, None, tcp_note
+
+
+def _compute_lag(end_offsets: dict[int, int], committed: dict[int, int]) -> int:
+    return sum(max(0, end_offsets[p] - committed.get(p, 0)) for p in end_offsets)
+
+
 def _inspect_sqlite_state(db_path: Path) -> tuple[bool, Optional[int], Optional[int], str]:
     """Read real tracked-aircraft and pending-outbox counts read-only."""
     if not db_path.exists():
@@ -310,8 +381,29 @@ def build_pipeline_status(
     bronze_files = _parquet_files(settings.bronze_parquet_path)
     silver_files = _parquet_files(settings.silver_parquet_path)
     sqlite_ok, tracked_count, pending_count, sqlite_note = _inspect_sqlite_state(settings.snapshot_state_db)
-    kafka_up, kafka_latency, kafka_note = _probe_kafka_tcp(settings.kafka_bootstrap_servers)
+    kafka_up, kafka_latency, kafka_end_offsets, kafka_note = _probe_kafka_offsets(
+        settings.kafka_bootstrap_servers, settings.kafka_topic
+    )
+    bronze_committed, bronze_wm = _read_spark_checkpoint_offsets(
+        settings.raw_checkpoint_dir, settings.kafka_topic
+    )
+    silver_committed, silver_wm = _read_spark_checkpoint_offsets(
+        settings.session_checkpoint_dir, settings.kafka_topic
+    )
+    kafka_total_end = sum(kafka_end_offsets.values()) if kafka_end_offsets is not None else None
+    kafka_lag_parts = []
+    if kafka_end_offsets is not None and bronze_committed is not None:
+        kafka_lag_parts.append(f"bronze lag {_compute_lag(kafka_end_offsets, bronze_committed):,}")
+    if kafka_end_offsets is not None and silver_committed is not None:
+        kafka_lag_parts.append(f"silver lag {_compute_lag(kafka_end_offsets, silver_committed):,}")
+    if kafka_lag_parts:
+        kafka_note = f"{kafka_note} · {' / '.join(kafka_lag_parts)}"
+    wm_note = silver_wm or bronze_wm
     spark_stage = _inspect_spark_heartbeat(settings.spark_heartbeat_path)
+    if wm_note:
+        spark_stage = spark_stage.model_copy(
+            update={"notes": f"{spark_stage.notes} Watermark: {wm_note[:19]} UTC."}
+        )
 
     if snapshot is None:
         opensky_stage = PipelineStageStatus(
@@ -370,6 +462,8 @@ def build_pipeline_status(
             label="Message Broker",
             technology="Apache Kafka 3.9 (KRaft)",
             state="healthy" if kafka_up else "offline",
+            records_received=kafka_total_end,
+            records_processed=sum(bronze_committed.values()) if bronze_committed is not None else None,
             latency_ms=kafka_latency,
             notes=kafka_note,
         ),

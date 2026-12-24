@@ -297,6 +297,25 @@ class TestAirlyticsApi(unittest.TestCase):
         stale_stages = {s["id"]: s["state"] for s in stale_resp.json()["stages"]}
         self.assertEqual(stale_stages["spark"], "degraded")
 
+    def test_spark_checkpoint_offset_parsing_and_lag(self):
+        import json
+        from pathlib import Path
+        from api.services.warehouse_service import _compute_lag, _read_spark_checkpoint_offsets
+
+        cp = Path(self.tmp.name) / "cp" / "offsets"
+        cp.mkdir(parents=True)
+        (cp / "42").write_text(
+            "v1\n"
+            + json.dumps({"batchWatermarkMs": 1798091428000})
+            + "\n"
+            + json.dumps({"raw-flight-pings": {"0": 100, "1": 120, "2": 80}}),
+            encoding="utf-8",
+        )
+        committed, wm = _read_spark_checkpoint_offsets(cp.parent, "raw-flight-pings")
+        self.assertEqual(committed, {0: 100, 1: 120, 2: 80})
+        self.assertIsNotNone(wm)
+        self.assertEqual(_compute_lag({0: 105, 1: 120, 2: 83}, committed), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,8 +48,11 @@ class ApiSettings:
     snapshot_state_db: Path
     spark_heartbeat_path: Path
     kafka_bootstrap_servers: str
+    kafka_topic: str
     bronze_parquet_path: Path
     silver_parquet_path: Path
+    raw_checkpoint_dir: Path
+    session_checkpoint_dir: Path
     airports_csv_path: Path
     cors_origins: Tuple[str, ...]
 
@@ -78,8 +81,11 @@ def get_settings() -> ApiSettings:
         snapshot_state_db=_resolve_path("SNAPSHOT_STATE_DB", "data/state/aircraft_state.sqlite"),
         spark_heartbeat_path=_resolve_path("SPARK_HEARTBEAT_PATH", "data/state/spark_heartbeat.json"),
         kafka_bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:19092").strip(),
+        kafka_topic=os.getenv("KAFKA_TOPIC", "raw-flight-pings").strip(),
         bronze_parquet_path=_resolve_path("RAW_PARQUET_PATH", "data/bronze/flight-pings"),
         silver_parquet_path=_resolve_path("SESSION_PARQUET_PATH", "data/silver/aircraft-sessions"),
+        raw_checkpoint_dir=_resolve_path("RAW_CHECKPOINT_DIR", "data/checkpoints/flight-pings"),
+        session_checkpoint_dir=_resolve_path("CHECKPOINT_DIR", "data/checkpoints/aircraft-sessions"),
         airports_csv_path=ROOT_DIR / "reference" / "airports.csv",
         cors_origins=origins,
     )
