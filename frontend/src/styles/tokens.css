@@ -1,0 +1,118 @@
+/*
+ * Airlytics — Editorial Intelligence Design Tokens
+ * Light-first warm paper palette paired with a separately designed slate-ink dark system.
+ * No glow borders, no gradient soup, restrained aviation blue & live telemetry cyan.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #f6f5f1;
+  --bg-surface: #ffffff;
+  --bg-subtle: #efeee9;
+  --bg-elevated: #ffffff;
+  --bg-sidebar: #f0efe9;
+  --bg-row-hover: #f8f7f3;
+
+  /* Ink & Typography */
+  --ink-primary: #141920;
+  --ink-secondary: #3c4654;
+  --ink-muted: #5d6776;
+  --ink-tertiary: #7b8493;
+  --ink-inverse: #f7f8fa;
+
+  /* Hairlines & Rules */
+  --border-subtle: #e4e2da;
+  --border-default: #d5d2c8;
+  --border-strong: #b9b5a9;
+
+  /* Semantic & Aviation Palette */
+  --accent-blue: #1b4d89;
+  --accent-blue-hover: #143b6b;
+  --accent-blue-soft: #e9f0f8;
+
+  --telemetry-cyan: #0e7c94;
+  --telemetry-cyan-soft: #e6f4f7;
+
+  --status-healthy: #16794b;
+  --status-healthy-soft: #e7f4ed;
+
+  --status-warning: #a86209;
+  --status-warning-soft: #fbf3e4;
+
+  --status-critical: #b42318;
+  --status-critical-soft: #fbecea;
+
+  --status-neutral: #545e6c;
+  --status-neutral-soft: #edeeef;
+
+  /* Elevation (intentionally restrained) */
+  --shadow-hairline: 0 1px 2px rgba(20, 25, 32, 0.04);
+  --shadow-drawer: -12px 0 32px rgba(20, 25, 32, 0.12);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Complete alternate slate-charcoal dark system — not an inverted light theme */
+  --bg-canvas: #0c1015;
+  --bg-surface: #131921;
+  --bg-subtle: #18202b;
+  --bg-elevated: #161d27;
+  --bg-sidebar: #0f141b;
+  --bg-row-hover: #171f2a;
+
+  /* Ink & Typography */
+  --ink-primary: #eaeef2;
+  --ink-secondary: #c0cad6;
+  --ink-muted: #8c98a7;
+  --ink-tertiary: #667382;
+  --ink-inverse: #0c1015;
+
+  /* Hairlines & Rules */
+  --border-subtle: #1f2732;
+  --border-default: #293442;
+  --border-strong: #394657;
+
+  /* Semantic & Aviation Palette */
+  --accent-blue: #6aa3dc;
+  --accent-blue-hover: #86b6e6;
+  --accent-blue-soft: #17273a;
+
+  --telemetry-cyan: #42b5cb;
+  --telemetry-cyan-soft: #132830;
+
+  --status-healthy: #3cb37c;
+  --status-healthy-soft: #12291f;
+
+  --status-warning: #e0a143;
+  --status-warning-soft: #2b2113;
+
+  --status-critical: #e56c63;
+  --status-critical-soft: #2e1817;
+
+  --status-neutral: #98a4b3;
+  --status-neutral-soft: #1d2530;
+
+  --shadow-hairline: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  /* Typography */
+  --font-display: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Spacing & Layout */
+  --sidebar-w-expanded: 244px;
+  --sidebar-w-collapsed: 64px;
+  --topbar-h: 56px;
+
+  /* Sharp editorial radii */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}
